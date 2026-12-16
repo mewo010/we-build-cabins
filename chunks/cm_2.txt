@@ -1,0 +1,80 @@
+		slot.title.TextColor3 = selected and UI.Colors.Amber or UI.Colors.Cream
+	end
+end
+
+local function updateHud()
+	local team = getTeam()
+	moneyLabel.Text = "TEAM FUNDS   $" .. tostring(team.money)
+	ordersCountLabel.Text = "Orders completed: " .. tostring(myState and myState.ordersCompleted or 0)
+	resourceLabels.logs.Text = "Logs " .. tostring(team.logs)
+	resourceLabels.stripped.Text = "Stripped " .. tostring(team.stripped)
+	resourceLabels.planks.Text = "Planks " .. tostring(team.planks)
+	resourceLabels.bark.Text = "Bark " .. tostring(team.bark)
+
+	for i = 1, 2 do
+		local row = orderRows[i]
+		local plot = myState and myState.plots[i]
+		if plot and plot.state ~= "free" and plot.orderType then
+			local def = Config.Orders[plot.orderType]
+			local done, total = 0, 0
+			for _, part in ipairs(plot.parts or {}) do
+				total += 1
+				if part.built then
+					done += 1
+				end
+			end
+			local suffix = ""
+			if plot.state == "complete" then
+				suffix = "  •  DELIVER!"
+			end
+			row.title.Text = "Plot " .. tostring(i) .. ": " .. def.name .. "  " .. done .. "/" .. total .. " parts" .. suffix
+			UI.SetFraction(row.bar, total > 0 and done / total or 0)
+			row.row.Visible = true
+		else
+			row.row.Visible = false
+		end
+	end
+
+	local info = getMyInfo()
+	local cap = info and info.carryCap or Config.GetCarryLimit(getUpgrades())
+	local carryText = "nothing"
+	if info and info.carriedCount and info.carriedCount > 0 and info.carriedType then
+		carryText = tostring(info.carriedCount) .. " " .. Config.ResourceLabel(info.carriedType, info.carriedCount)
+	end
+	local carryPrefix = ""
+	if info and info.rested then
+		carryPrefix = "WELL RESTED!   •   "
+	end
+	carriedLabel.Text = carryPrefix .. "Carrying: " .. carryText .. "  (" .. tostring(info and info.carriedCount or 0) .. "/" .. tostring(cap) .. ")"
+	carriedLabel.TextColor3 = (info and info.rested) and UI.Colors.Green or UI.Colors.Cream
+
+	local food = info and info.food or { fish = 0, cookedFish = 0, mushrooms = 0, cookedMushrooms = 0, berries = 0 }
+	if (food.cookedFish + food.cookedMushrooms + food.berries) == 0 and (food.fish + food.mushrooms) == 0 then
+		pantryLabel.Text = "Pantry: empty. Fish at the dock, pick mushrooms and berries."
+	else
+		pantryLabel.Text = string.format("Pantry: %d cooked fish • %d cooked mushrooms • %d berries\nRaw: %d fish • %d mushrooms", food.cookedFish, food.cookedMushrooms, foods.berries, food.fish, food.mushrooms)
+	end
+	updateHotbarSelection()
+end
+
+-- Objective marker logic -----------------------------------------------------------
+local markerPos = Vector3.new(0, 3.2, 50.6)
+local markerLabel = "Open the Order Board"
+local lastObjectiveKey = ""
+local nearestTreePosCache = nil
+
+local function locVector(loc)
+	return Vector3.new(loc.x, loc.y, loc.z)
+end
+
+local function carriedTotalsByType(resourceType)
+	local total = 0
+	if myState and myState.players then
+		for _, p in ipairs(myState.players) do
+			if p.carriedType == resourceType then
+				total += p.carriedCount or 0
+			end
+		end
+	end
+	return total
+end
