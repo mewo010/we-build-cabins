@@ -1,0 +1,541 @@
+	Text = "",
+	Font = UI.Fonts.Heading,
+	TextSize = 16,
+	TextColor3 = UI.Colors.Cream,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextWrapped = true,
+})
+
+-- Guitar panel.
+local guitarPanel = UI.Panel(hudGui, {
+	Name = "Guitar",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -180),
+	Size = UDim2.fromOffset(580, 108),
+	BackgroundColor3 = Color3.fromRGB(56, 34, 22),
+	BackgroundTransparency = 0.06,
+	Visible = false,
+})
+local guitarTitle = UI.Label(guitarPanel, {
+	Name = "Title",
+	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -24, 0, 24),
+	Text = "CAMPFIRE GUITAR  —  tap a note or press 1 2 3 4  (Esc to stop)",
+	Font = UI.Fonts.Heading,
+	TextSize = 15,
+	TextColor3 = UI.Colors.Amber,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+local guitarButtons = {}
+for i = 1, 4 do
+	local noteButton = UI.Button(guitarPanel, {
+		Name = "Note" .. tostring(i),
+		Position = UDim2.fromOffset(103 + (i - 1) * 96, 42),
+		Size = UDim2.fromOffset(88, 52),
+		Text = tostring(i) .. "  ♪",
+		Font = UI.Fonts.Heading,
+		TextSize = 22,
+		BackgroundColor3 = UI.Colors.Wood,
+		Radius = 12,
+	})
+	noteButton:SetAttribute("Radius", 12)
+	guitarButtons[i] = noteButton
+end
+
+-- Round notes popup.
+local notePopup = UI.Label(hudGui, {
+	Name = "NotePopup",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -296),
+	Size = UDim2.fromOffset(440, 36),
+	Text = "",
+	Font = UI.Fonts.Title,
+	TextSize = 28,
+	TextColor3 = UI.Colors.Amber,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextTransparency = 1,
+})
+
+-- Toast area under the compass.
+local toastContainer = UI.Create("Frame", {
+	Name = "Toasts",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 90),
+	Size = UDim2.fromOffset(560, 220),
+	Parent = hudGui,
+})
+
+local function showToast(text, kind, duration)
+	local color = Color3.fromRGB(40, 32, 24)
+	if kind == "good" then
+		color = Color3.fromRGB(38, 82, 52)
+	elseif kind == "warn" then
+		color = Color3.fromRGB(96, 46, 34)
+	end
+	local toast = UI.Panel(toastContainer, {
+		Name = "Toast",
+		Size = UDim2.new(1, 0, 0, 38),
+		Position = UDim2.new(0, 0, 0, #toasts * 42),
+		BackgroundColor3 = color,
+		BackgroundTransparency = 0.07,
+	})
+	local label = UI.Label(toast, {
+		Size = UDim2.new(1, -22, 1, -4),
+		Position = UDim2.fromOffset(11, 2),
+		Text = text,
+		Font = UI.Fonts.Heading,
+		TextSize = 14,
+		TextColor3 = UI.Colors.Cream,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = true,
+	})
+	toasts[#toasts + 1] = toast
+	while #toasts > 4 do
+		local oldest = table.remove(toasts, 1)
+		if oldest then
+			oldest:Destroy()
+		end
+	end
+	task.delay(duration or 4.2, function()
+		if not toast or not toast.Parent then
+			return
+		end
+		TweenService:Create(toast, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(label, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
+		task.wait(0.32)
+		local idx = table.find(toasts, toast)
+		if idx then
+			table.remove(toasts, idx)
+		end
+		toast:Destroy()
+	end)
+end
+
+local progressToken = 0
+local progressTween = nil
+local function showProgress(label, duration)
+	progressToken += 1
+	local token = progressToken
+	progressPanel.Visible = true
+	progressLabel.Text = label or "Working..."
+	progressFill.Size = UDim2.fromScale(0, 1)
+	if progressTween then
+		progressTween:Cancel()
+	end
+	progressTween = TweenService:Create(progressFill, TweenInfo.new(math.max(0.1, duration or 1), Enum.EasingStyle.Linear), {
+		Size = UDim2.fromScale(1, 1),
+	})
+	progressTween:Play()
+	task.delay((duration or 1) + 0.3, function()
+		if progressToken == token then
+			progressPanel.Visible = false
+		end
+	end)
+end
+
+-- Shop and Order Board overlays ------------------------------------------------
+local function makeOverlay(name)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = name
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 30
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Enabled = false
+	gui.Parent = playerGui
+
+	local backdrop = UI.Create("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(6, 5, 4),
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Parent = gui,
+	})
+	local panel = UI.Panel(gui, {
+		Name = "Panel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -48, 1, -56),
+		BackgroundTransparency = 0.03,
+	})
+	UI.Create("UISizeConstraint", {
+		MaxSize = Vector2.new(800, 620),
+		MinSize = Vector2.new(320, 260),
+		Parent = panel,
+	})
+	return gui, backdrop, panel
+end
+
+-- Shop UI -----------------------------------------------------------------------
+local shopGui, shopBackdrop, shopPanel = makeOverlay("WBC_Shop")
+do
+	local _ = shopBackdrop
+end
+UI.Label(shopPanel, {
+	Name = "Heading",
+	Position = UDim2.fromOffset(24, 14),
+	Size = UDim2.fromOffset(360, 40),
+	Text = "WORKSHOP SHOP",
+	Font = UI.Fonts.Title,
+	TextSize = 32,
+	TextColor3 = UI.Colors.Amber,
+})
+local shopMoneyLabel = UI.Label(shopPanel, {
+	Name = "Funds",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -24, 0, 20),
+	Size = UDim2.fromOffset(230, 28),
+	Text = "Funds: $0",
+	Font = UI.Fonts.Heading,
+	TextSize = 20,
+	TextColor3 = UI.Colors.Cream,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
+local shopScroll = Instance.new("ScrollingFrame")
+shopScroll.Name = "Upgrades"
+shopScroll.BackgroundTransparency = 1
+shopScroll.BorderSizePixel = 0
+shopScroll.Position = UDim2.new(0, 14, 0, 64)
+shopScroll.Size = UDim2.new(1, -28, 1, -132)
+shopScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+shopScroll.ScrollBarThickness = 8
+shopScroll.ScrollBarImageColor3 = UI.Colors.WoodLight
+shopScroll.Parent = shopPanel
+local shopClose = UI.Button(shopPanel, {
+	Name = "Close",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -16),
+	Size = UDim2.fromOffset(200, 42),
+	Text = "CLOSE",
+	Font = UI.Fonts.Heading,
+	TextSize = 19,
+	BackgroundColor3 = UI.Colors.Wood,
+})
+
+-- Order Board UI ------------------------------------------------------------------
+local ordersGui, ordersBackdrop, ordersPanel = makeOverlay("WBC_Orders")
+do
+	local _ = ordersBackdrop
+end
+UI.Label(ordersPanel, {
+	Name = "Heading",
+	Position = UDim2.fromOffset(24, 14),
+	Size = UDim2.fromOffset(400, 40),
+	Text = "ORDER BOARD",
+	Font = UI.Fonts.Title,
+	TextSize = 32,
+	TextColor3 = UI.Colors.Amber,
+})
+UI.Label(ordersPanel, {
+	Name = "Sub",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -24, 0, 22),
+	Size = UDim2.fromOffset(260, 26),
+	Text = "Accept a cabin order for a free plot",
+	Font = UI.Fonts.Body,
+	TextSize = 14,
+	TextColor3 = UI.Colors.Muted,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
+local ordersBanner = Instance.new("Frame")
+ordersBanner.Name = "DeliverBanner"
+ordersBanner.BackgroundTransparency = 1
+ordersBanner.Position = UDim2.new(0, 16, 0, 62)
+ordersBanner.Size = UDim2.new(1, -32, 0, 50)
+ordersBanner.Parent = ordersPanel
+local ordersScroll = Instance.new("ScrollingFrame")
+ordersScroll.Name = "Orders"
+ordersScroll.BackgroundTransparency = 1
+ordersScroll.BorderSizePixel = 0
+ordersScroll.Position = UDim2.new(0, 14, 0, 118)
+ordersScroll.Size = UDim2.new(1, -28, 1, -188)
+ordersScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ordersScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ordersScroll.ScrollBarThickness = 8
+ordersScroll.ScrollBarImageColor3 = UI.Colors.WoodLight
+ordersScroll.Parent = ordersPanel
+local ordersClose = UI.Button(ordersPanel, {
+	Name = "Close",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -16),
+	Size = UDim2.fromOffset(200, 42),
+	Text = "CLOSE",
+	Font = UI.Fonts.Heading,
+	TextSize = 19,
+	BackgroundColor3 = UI.Colors.Wood,
+})
+
+local function clearScrolling(frame)
+	for _, child in ipairs(frame:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+end
+
+local function refreshShop()
+	if not shopGui.Enabled then
+		return
+	end
+	clearScrolling(shopScroll)
+	local team = getTeam()
+	local upgrades = getUpgrades()
+	shopMoneyLabel.Text = "Funds: $" .. tostring(team.money)
+	for i, id in ipairs(Config.UpgradeOrder) do
+		local def = Config.Upgrades[id]
+		local level = Config.GetUpgradeLevel(upgrades, id)
+		local maxed = level >= def.maxLevel
+		local cost = Config.GetUpgradeCost(upgrades, id)
+		local canBuy = (not maxed) and team.money >= (cost or 0)
+		local card = UI.Panel(shopScroll, {
+			Name = id,
+			Position = UDim2.fromOffset(4, (i - 1) * 98 + 4),
+			Size = UDim2.new(1, -14, 0, 90),
+			BackgroundColor3 = UI.Colors.PanelLight,
+			BackgroundTransparency = 0.08,
+		})
+		UI.Label(card, {
+			Name = "Title",
+			Position = UDim2.fromOffset(14, 8),
+			Size = UDim2.new(1, -190, 0, 26),
+			Text = def.name .. "   (Lv " .. level .. "/" .. def.maxLevel .. ")",
+			Font = UI.Fonts.Heading,
+			TextSize = 18,
+			TextColor3 = maxed and UI.Colors.Green or UI.Colors.Cream,
+		})
+		UI.Label(card, {
+			Name = "Tag",
+			Position = UDim2.fromOffset(14, 36),
+			Size = UDim2.new(1, -190, 0, 46),
+			Text = "[" .. def.tag .. "]  " .. def.desc,
+			Font = UI.Fonts.Body,
+			TextSize = 13,
+			TextColor3 = UI.Colors.Muted,
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		})
+		local buy = UI.Button(card, {
+			Name = "Buy",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(156, 48),
+			Text = maxed and "MAXED" or ("BUY  $" .. tostring(cost)),
+			Font = UI.Fonts.Heading,
+			TextSize = 17,
+			BackgroundColor3 = canBuy and UI.Colors.LeafDark or UI.Colors.Panel,
+			Radius = 12,
+		})
+		buy:SetAttribute("Radius", 12)
+		UI.SetEnabled(buy, canBuy)
+		buy.MouseButton1Click:Connect(function()
+			if canBuy then
+				buyUpgradeRemote:FireServer(id)
+				playSfx("Click", 0.6)
+			end
+		end)
+	end
+end
+
+local function activeFreePlot()
+	if not myState then
+		return nil
+	end
+	for _, idx in ipairs(Config.Locations.ActivePlotIndices) do
+		if idx == 2 and not myState.secondPlotUnlocked then
+			-- Locked until Second Plot is bought.
+		elseif myState.plots[idx] and myState.plots[idx].state == "free" then
+			return idx
+		end
+	end
+	return nil
+end
+
+local function refreshOrders()
+	if not ordersGui.Enabled or not myState then
+		return
+	end
+	-- Delivery banner.
+	for _, child in ipairs(ordersBanner:GetChildren()) do
+		child:Destroy()
+	end
+	local completePlot = nil
+	for _, plot in ipairs(myState.plots) do
+		if plot.state == "complete" and plot.orderType then
+			completePlot = plot
+			break
+		end
+	end
+	if completePlot then
+		local def = Config.Orders[completePlot.orderType]
+		local banner = UI.Panel(ordersBanner, {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.fromRGB(44, 92, 58),
+			BackgroundTransparency = 0.06,
+		})
+		UI.Label(banner, {
+			Position = UDim2.fromOffset(14, 4),
+			Size = UDim2.new(1, -190, 1, -8),
+			Text = "READY TO DELIVER:  " .. def.name .. "   +$" .. def.reward,
+			Font = UI.Fonts.Heading,
+			TextSize = 17,
+			TextColor3 = UI.Colors.Cream,
+			TextYAlignment = Enum.TextYAlignment.Center,
+		})
+		local deliverBtn = UI.Button(banner, {
+			Name = "Deliver",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(156, 38),
+			Text = "DELIVER",
+			Font = UI.Fonts.Heading,
+			TextSize = 17,
+			BackgroundColor3 = Color3.fromRGB(218, 132, 42),
+			Radius = 10,
+		})
+		deliverBtn:SetAttribute("Radius", 10)
+		deliverBtn.MouseButton1Click:Connect(function()
+			deliverRemote:FireServer()
+			setModal(nil)
+		end)
+	end
+
+	clearScrolling(ordersScroll)
+	local completed = myState.ordersCompleted or 0
+	local freePlot = activeFreePlot()
+	for i, id in ipairs(Config.OrderDisplayOrder) do
+		local def = Config.Orders[id]
+		local stats = Config.GetOrderStats(id)
+		local unlock = Config.GetOrderUnlock(completed, id)
+		local canAccept = unlock.unlocked and freePlot ~= nil
+		local status
+		if not unlock.unlocked then
+			status = "Locked: complete " .. unlock.required .. " orders first (" .. completed .. "/" .. unlock.required .. ")"
+		elseif not freePlot then
+			status = "No free plot. Deliver a cabin or buy Second Plot."
+		else
+			status = "Ready for Plot " .. tostring(freePlot)
+		end
+		local card = UI.Panel(ordersScroll, {
+			Name = id,
+			Position = UDim2.fromOffset(4, (i - 1) * 112 + 4),
+			Size = UDim2.new(1, -14, 0, 104),
+			BackgroundColor3 = UI.Colors.PanelLight,
+			BackgroundTransparency = 0.08,
+		})
+		UI.Label(card, {
+			Position = UDim2.fromOffset(14, 8),
+			Size = UDim2.new(1, -190, 0, 26),
+			Text = def.name .. "   —   $" .. tostring(def.reward),
+			Font = UI.Fonts.Heading,
+			TextSize = 19,
+			TextColor3 = unlock.unlocked and UI.Colors.Amber or UI.Colors.Muted,
+		})
+		UI.Label(card, {
+			Position = UDim2.fromOffset(14, 36),
+			Size = UDim2.new(1, -190, 0, 20),
+			Text = def.tagline,
+			Font = UI.Fonts.Body,
+			TextSize = 13,
+			TextColor3 = UI.Colors.Cream,
+		})
+		UI.Label(card, {
+			Position = UDim2.fromOffset(14, 58),
+			Size = UDim2.new(1, -190, 0, 18),
+			Text = tostring(stats.partCount) .. " parts  •  " .. tostring(stats.rawLogsNeeded) .. " raw logs  •  " .. tostring(stats.treesNeeded) .. " pines  •  " .. tostring(def.width) .. " × " .. tostring(def.depth) .. " studs",
+			Font = UI.Fonts.Body,
+			TextSize = 13,
+			TextColor3 = UI.Colors.Muted,
+		})
+		UI.Label(card, {
+			Position = UDim2.fromOffset(14, 78),
+			Size = UDim2.new(1, -190, 0, 18),
+			Text = status,
+			Font = UI.Fonts.Heading,
+			TextSize = 13,
+			TextColor3 = canAccept and UI.Colors.Green or UI.Colors.Red,
+		})
+		local accept = UI.Button(card, {
+			Name = "Accept",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(156, 48),
+			Text = unlock.unlocked and "ACCEPT" or "LOCKED",
+			Font = UI.Fonts.Heading,
+			TextSize = 18,
+			BackgroundColor3 = canAccept and Color3.fromRGB(64, 128, 78) or UI.Colors.Panel,
+			Radius = 12,
+		})
+		accept:SetAttribute("Radius", 12)
+		UI.SetEnabled(accept, canAccept)
+		accept.MouseButton1Click:Connect(function()
+			if canAccept then
+				acceptOrderRemote:FireServer(id)
+				setModal(nil)
+				playSfx("Click", 0.7)
+			end
+		end)
+	end
+end
+
+function setModal(name)
+	if modal == name then
+		if name == nil then
+			return
+		end
+	end
+	modal = name
+	if name == "shop" then
+		shopGui.Enabled = true
+		ordersGui.Enabled = false
+		refreshShop()
+	elseif name == "orders" then
+		ordersGui.Enabled = true
+		shopGui.Enabled = false
+		refreshOrders()
+	else
+		shopGui.Enabled = false
+		ordersGui.Enabled = false
+	end
+	if name ~= nil then
+		pcall(function()
+			player.CameraMinZoomDistance = 0.5
+			player.CameraMaxZoomDistance = 0.5
+		end)
+		player.CameraMode = Enum.CameraMode.Classic
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		playSfx("Click", 0.5)
+	else
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	end
+end
+
+shopClose.MouseButton1Click:Connect(function()
+	setModal(nil)
+end)
+ordersClose.MouseButton1Click:Connect(function()
+	setModal(nil)
+end)
+
+-- HUD update functions -----------------------------------------------------------
+function updateHotbarSelection()
+	local upgrades = getUpgrades()
+	local axeName = Config.GetAxeDisplayName(upgrades)
+	for i, slot in ipairs(hotbarSlots) do
+		local toolId = slot.tool.id
+		if toolId == "Axe" then
+			slot.title.Text = axeName
+		else
+			slot.title.Text = slot.tool.name
+		end
+		local selected = toolId == selectedTool
+		slot.stroke.Color = selected and UI.Colors.Amber or UI.Colors.Wood
+		slot.stroke.Thickness = selected and 3.5 or 2
+		slot.stroke.Transparency = selected and 0 or 0.2
+		slot.button.BackgroundColor3 = selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight
+		UI.SetBaseColor(slot.button, selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight)
