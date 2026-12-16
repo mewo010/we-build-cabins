@@ -141,6 +141,21 @@ const pluginBootstrap = fs.readFileSync(path.join(root, "scripts/templates/plugi
 ok(commandBootstrap.includes("buildMapInPlace()"), "command-bar bootstrap builds the map on install");
 ok(pluginBootstrap.includes("buildMapInPlace()"), "plugin bootstrap builds the map on install");
 
+// 5c. Regression checks for the 2026-12 UI fix: no helpers attached to Instances.
+const moduleTables = new Set(["UI", "Config", "MapBuilder", "CabinModel", "GameService"]);
+for (const file of srcFiles) {
+	const text = fs.readFileSync(file, "utf8");
+	for (const m of text.matchAll(/^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm)) {
+		ok(moduleTables.has(m[1]), `function ${m[1]}.${m[2]} in ${path.relative(root, file)} is on a module table, not an Instance (Roblox Instances reject new members)`);
+	}
+}
+const ui = fs.readFileSync(path.join(root, "src/ReplicatedStorage/Shared/UI.lua"), "utf8");
+ok(!/\.SetBaseColor\s*=/.test(ui) && !/\.SetFraction\s*=/.test(ui), "UI.lua does not attach methods to Instances");
+ok(ui.includes("function UI.SetBaseColor(") && ui.includes("function UI.SetEnabled(") && ui.includes("function UI.SetFraction(") && ui.includes("function UI.SetSlider("), "UI.lua exposes SetBaseColor, SetEnabled, SetFraction and SetSlider");
+for (const [name, text] of [["MainMenu", menu], ["ClientMain", client]]) {
+	ok(!/(?<!UI)\.SetBaseColor\s*\(/.test(text) && !/(?<!UI)\.SetEnabled\s*\(/.test(text) && !/(?<!UI)\.SetFraction\s*\(/.test(text), `${name} uses UI helper functions instead of Instance methods`);
+}
+
 // 6. First-person camera is forced in source.
 ok(/StarterPlayer\.CameraMode\s*=\s*Enum\.CameraMode\.LockFirstPerson/.test(bootstrap), "Bootstrap forces LockFirstPerson");
 ok(/CameraMode\s*=\s*Enum\.CameraMode\.LockFirstPerson/.test(server), "server forces LockFirstPerson on players");
