@@ -1,0 +1,7 @@
+.tools/
+node_modules/
+*.rbxl
+*.rbxlx.lock
+*.rbxl.lock
+.DS_Store
+Thumbs.db
