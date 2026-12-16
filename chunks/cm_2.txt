@@ -1,0 +1,510 @@
+			BackgroundColor3 = canAccept and Color3.fromRGB(64, 128, 78) or UI.Colors.Panel,
+			Radius = 12,
+		})
+		accept:SetAttribute("Radius", 12)
+		accept.SetEnabled(canAccept)
+		accept.MouseButton1Click:Connect(function()
+			if canAccept then
+				acceptOrderRemote:FireServer(id)
+				setModal(nil)
+				playSfx("Click", 0.7)
+			end
+		end)
+	end
+end
+
+function setModal(name)
+	if modal == name then
+		if name == nil then
+			return
+		end
+	end
+	modal = name
+	if name == "shop" then
+		shopGui.Enabled = true
+		ordersGui.Enabled = false
+		refreshShop()
+	elseif name == "orders" then
+		ordersGui.Enabled = true
+		shopGui.Enabled = false
+		refreshOrders()
+	else
+		shopGui.Enabled = false
+		ordersGui.Enabled = false
+	end
+	if name ~= nil then
+		pcall(function()
+			player.CameraMinZoomDistance = 0.5
+			player.CameraMaxZoomDistance = 0.5
+		end)
+		player.CameraMode = Enum.CameraMode.Classic
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		playSfx("Click", 0.5)
+	else
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	end
+end
+
+shopClose.MouseButton1Click:Connect(function()
+	setModal(nil)
+end)
+ordersClose.MouseButton1Click:Connect(function()
+	setModal(nil)
+end)
+
+-- HUD update functions -----------------------------------------------------------
+function updateHotbarSelection()
+	local upgrades = getUpgrades()
+	local axeName = Config.GetAxeDisplayName(upgrades)
+	for i, slot in ipairs(hotbarSlots) do
+		local toolId = slot.tool.id
+		if toolId == "Axe" then
+			slot.title.Text = axeName
+		else
+			slot.title.Text = slot.tool.name
+		end
+		local selected = toolId == selectedTool
+		slot.stroke.Color = selected and UI.Colors.Amber or UI.Colors.Wood
+		slot.stroke.Thickness = selected and 3.5 or 2
+		slot.stroke.Transparency = selected and 0 or 0.2
+		slot.button.BackgroundColor3 = selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight
+		slot.button.SetBaseColor(selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight)
+		slot.title.TextColor3 = selected and UI.Colors.Amber or UI.Colors.Cream
+	end
+end
+
+local function updateHud()
+	local team = getTeam()
+	moneyLabel.Text = "TEAM FUNDS   $" .. tostring(team.money)
+	ordersCountLabel.Text = "Orders completed: " .. tostring(myState and myState.ordersCompleted or 0)
+	resourceLabels.logs.Text = "Logs " .. tostring(team.logs)
+	resourceLabels.stripped.Text = "Stripped " .. tostring(team.stripped)
+	resourceLabels.planks.Text = "Planks " .. tostring(team.planks)
+	resourceLabels.bark.Text = "Bark " .. tostring(team.bark)
+
+	for i = 1, 2 do
+		local row = orderRows[i]
+		local plot = myState and myState.plots[i]
+		if plot and plot.state ~= "free" and plot.orderType then
+			local def = Config.Orders[plot.orderType]
+			local done, total = 0, 0
+			for _, part in ipairs(plot.parts or {}) do
+				total += 1
+				if part.built then
+					done += 1
+				end
+			end
+			local suffix = ""
+			if plot.state == "complete" then
+				suffix = "  •  DELIVER!"
+			end
+			row.title.Text = "Plot " .. tostring(i) .. ": " .. def.name .. "  " .. done .. "/" .. total .. " parts" .. suffix
+			row.bar.SetFraction(total > 0 and done / total or 0)
+			row.row.Visible = true
+		else
+			row.row.Visible = false
+		end
+	end
+
+	local info = getMyInfo()
+	local cap = info and info.carryCap or Config.GetCarryLimit(getUpgrades())
+	local carryText = "nothing"
+	if info and info.carriedCount and info.carriedCount > 0 and info.carriedType then
+		carryText = tostring(info.carriedCount) .. " " .. Config.ResourceLabel(info.carriedType, info.carriedCount)
+	end
+	local carryPrefix = ""
+	if info and info.rested then
+		carryPrefix = "WELL RESTED!   •   "
+	end
+	carriedLabel.Text = carryPrefix .. "Carrying: " .. carryText .. "  (" .. tostring(info and info.carriedCount or 0) .. "/" .. tostring(cap) .. ")"
+	carriedLabel.TextColor3 = (info and info.rested) and UI.Colors.Green or UI.Colors.Cream
+
+	local food = info and info.food or { fish = 0, cookedFish = 0, mushrooms = 0, cookedMushrooms = 0, berries = 0 }
+	if (food.cookedFish + food.cookedMushrooms + food.berries) == 0 and (food.fish + food.mushrooms) == 0 then
+		pantryLabel.Text = "Pantry: empty. Fish at the dock, pick mushrooms and berries."
+	else
+		pantryLabel.Text = string.format("Pantry: %d cooked fish • %d cooked mushrooms • %d berries\nRaw: %d fish • %d mushrooms", food.cookedFish, food.cookedMushrooms, food.berries, food.fish, food.mushrooms)
+	end
+	updateHotbarSelection()
+end
+
+-- Objective marker logic -----------------------------------------------------------
+local markerPos = Vector3.new(0, 3.2, 50.6)
+local markerLabel = "Open the Order Board"
+local lastObjectiveKey = ""
+local nearestTreePosCache = nil
+
+local function locVector(loc)
+	return Vector3.new(loc.x, loc.y, loc.z)
+end
+
+local function carriedTotalsByType(resourceType)
+	local total = 0
+	if myState and myState.players then
+		for _, p in ipairs(myState.players) do
+			if p.carriedType == resourceType then
+				total += p.carriedCount or 0
+			end
+		end
+	end
+	return total
+end
+
+local function findNearestTree()
+	local world = workspace:FindFirstChild("WeBuildCabinsWorld")
+	local treesFolder = world and world:FindFirstChild("Trees")
+	if not treesFolder then
+		return nil
+	end
+	local origin = Vector3.new(0, 0, 0)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		origin = hrp.Position
+	end
+	local bestPos, bestDist = nil, math.huge
+	for _, model in ipairs(treesFolder:GetChildren()) do
+		if model:IsA("Model") and model:GetAttribute("Standing") == true then
+			local pos = model:GetPivot().Position
+			local d = (pos - origin).Magnitude
+			if d < bestDist then
+				bestDist = d
+				bestPos = Vector3.new(pos.X, pos.Y + 3.0, pos.Z)
+			end
+		end
+	end
+	return bestPos
+end
+
+local function computeObjective()
+	if not myState then
+		return "Open the Order Board", locVector(Config.Locations.OrderBoard)
+	end
+	local team = getTeam()
+	local info = getMyInfo()
+	local carryType = info and info.carriedType or nil
+	local carryCount = info and info.carriedCount or 0
+
+	local buildPlot, completePlot = nil, nil
+	for _, plot in ipairs(myState.plots or {}) do
+		if plot.state == "building" then
+			buildPlot = buildPlot or plot
+		elseif plot.state == "complete" then
+			completePlot = completePlot or plot
+		end
+	end
+
+	if buildPlot then
+		local first = nil
+		for _, part in ipairs(buildPlot.parts or {}) do
+			if not part.built then
+				first = part
+				break
+			end
+		end
+		if not first then
+			return "Deliver the cabin at the Order Board", locVector(Config.Locations.OrderBoard)
+		end
+		local delivered = first.delivered or 0
+		local remaining = math.max(1, first.cost - delivered)
+		local loc = Config.Locations.Plots[buildPlot.index]
+		local plotCF = CFrame.new(loc.x, loc.y + Config.FoundationHeight, loc.z) * CFrame.Angles(0, math.rad(loc.yaw or 0), 0)
+		local blueprint = Config.BuildBlueprint(buildPlot.orderType)
+		local ghostPos = Vector3.new(loc.x, loc.y + 3, loc.z)
+		for _, bp in ipairs(blueprint) do
+			if bp.id == first.id then
+				ghostPos = plotCF * Vector3.new(bp.ghostPos.x, bp.ghostPos.y, bp.ghostPos.z)
+				break
+			end
+		end
+		local needType = first.costType
+		local wb = locVector(Config.Locations.Workbench)
+		local saw = locVector(Config.Locations.SawStation)
+		local function treeTarget()
+			local treePos = findNearestTree()
+			if treePos then
+				return "Chop a pine tree (Axe selected, click or USE)", treePos
+			end
+			return "Fell a pine tree, then bring logs to the Workbench", wb
+		end
+
+		if carryType == needType and carryCount > 0 then
+			if delivered > 0 then
+				return "Deliver to " .. first.label .. " (" .. delivered .. "/" .. first.cost .. ")", ghostPos
+			end
+			return "Build " .. first.label .. " (" .. first.cost .. " " .. Config.ResourceLabel(first.costType, first.cost) .. ")", ghostPos
+		end
+
+		local strippedAvail = math.max(0, team.stripped - carriedTotalsByType("StrippedLog"))
+		local plankAvail = math.max(0, team.planks - carriedTotalsByType("Plank"))
+		local logAvail = math.max(0, team.logs - carriedTotalsByType("Log"))
+
+		if needType == "StrippedLog" then
+			if carryType == "Log" and carryCount > 0 then
+				return "Strip your raw logs at the Workbench", wb
+			elseif carryCount > 0 then
+				return "Store carried items at the Workbench (press F)", wb
+			elseif strippedAvail > 0 then
+				return "Take stripped logs at the Workbench (press R)", wb
+			elseif logAvail > 0 then
+				return "Strip stored logs at the Workbench (press E)", wb
+			else
+				return treeTarget()
+			end
+		else
+			-- Need planks.
+			if carryType == "StrippedLog" and carryCount > 0 then
+				return "Saw your stripped logs at the Saw Mill (press E)", saw
+			elseif carryType == "Log" and carryCount > 0 then
+				return "Strip your raw logs at the Workbench", wb
+			elseif carryCount > 0 then
+				return "Store carried items at the Workbench (press F)", wb
+			elseif strippedAvail > 0 then
+				return "Saw stripped logs at the Saw Mill (press E)", saw
+			elseif plankAvail > 0 then
+				return "Take planks at the Saw Mill (press R)", saw
+			elseif logAvail > 0 then
+				return "Strip logs at the Workbench, then saw planks", wb
+			else
+				return treeTarget()
+			end
+		end
+	end
+
+	if completePlot then
+		local def = Config.Orders[completePlot.orderType]
+		return "Deliver " .. def.name .. " at the Order Board  (+$" .. def.reward .. ")", locVector(Config.Locations.OrderBoard)
+	end
+	return "Accept a cabin order at the Order Board", locVector(Config.Locations.OrderBoard)
+end
+
+-- Viewmodel ---------------------------------------------------------------------------
+local viewFolder = Instance.new("Folder")
+viewFolder.Name = "WBC_ViewModel"
+local cargoModel = Instance.new("Model")
+cargoModel.Name = "Cargo"
+cargoModel.Parent = viewFolder
+cargoModel.WorldPivot = CFrame.new()
+
+local function vpart(parent, props)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = Enum.Material.SmoothPlastic
+	part.Size = Vector3.new(1, 1, 1)
+	for key, value in pairs(props or {}) do
+		if key ~= "Parent" then
+			part[key] = value
+		end
+	end
+	part.Parent = parent
+	return part
+end
+
+local VIEW_WOOD = Color3.fromRGB(152, 102, 60)
+local VIEW_WOOD_DARK = Color3.fromRGB(94, 62, 40)
+local VIEW_SLEEVE = Color3.fromRGB(64, 108, 74)
+local VIEW_SKIN = Color3.fromRGB(236, 198, 158)
+local VIEW_METAL = Color3.fromRGB(186, 192, 200)
+local VIEW_GOLD = Color3.fromRGB(238, 186, 72)
+
+local function buildArm(model, x, y, z)
+	vpart(model, {
+		Name = "Arm",
+		Size = Vector3.new(0.44, 0.44, 1.25),
+		CFrame = CFrame.new(x, y, z + 0.62),
+		Color = VIEW_SKIN,
+	})
+	vpart(model, {
+		Name = "Sleeve",
+		Size = Vector3.new(0.5, 0.5, 0.7),
+		CFrame = CFrame.new(x, y - 0.04, z + 1.28),
+		Color = VIEW_SLEEVE,
+		Material = Enum.Material.Fabric,
+	})
+end
+
+local function buildTool(tool, upgrades)
+	local model = Instance.new("Model")
+	model.Name = "ToolView"
+	local hasChainsaw = Config.GetUpgradeLevel(upgrades, "Chainsaw") > 0
+	local betterAxe = Config.GetUpgradeLevel(upgrades, "BetterAxe") > 0
+
+	if tool == "Hands" then
+		buildArm(model, 0.3, -0.06, 0.0)
+		buildArm(model, -0.3, -0.06, 0.0)
+		vpart(model, { Name = "RightPalm", Size = Vector3.new(0.46, 0.48, 0.55), CFrame = CFrame.new(0.3, -0.04, -0.4), Color = VIEW_SKIN })
+		vpart(model, { Name = "LeftPalm", Size = Vector3.new(0.46, 0.48, 0.55), CFrame = CFrame.new(-0.3, -0.04, -0.4), Color = VIEW_SKIN })
+		currentSwingX = -55
+		swingDuration = 0.3
+	elseif tool == "Rod" then
+		buildArm(model, 0.2, -0.36, 0.45)
+		vpart(model, { Name = "RodGrip", Size = Vector3.new(0.18, 0.85, 0.18), CFrame = CFrame.new(0, 0.35, 0.1), Color = VIEW_WOOD_DARK })
+		vpart(model, { Name = "RodReel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.26, 0.3, 0.3), CFrame = CFrame.new(0.16, 0.25, 0.05) * CFrame.Angles(0, 0, math.pi / 2), Color = VIEW_METAL, Material = Enum.Material.Metal })
+		vpart(model, { Name = "Rod", Size = Vector3.new(0.065, 0.065, 4.6), CFrame = CFrame.new(0, 1.55, -2.0) * CFrame.Angles(math.rad(24), 0, 0), Color = Color3.fromRGB(226, 198, 152) })
+		vpart(model, { Name = "RodLine", Size = Vector3.new(0.035, 1.8, 0.035), CFrame = CFrame.new(0, 1.25, -4.05), Color = Color3.fromRGB(245, 245, 245), Transparency = 0.25 })
+		currentSwingX = -26
+		swingDuration = 0.3
+	elseif tool == "Hammer" then
+		buildArm(model, 0.24, -0.3, 0.62)
+		vpart(model, { Name = "Handle", Size = Vector3.new(0.17, 2.3, 0.17), CFrame = CFrame.new(0, 1.05, 0), Color = VIEW_WOOD })
+		vpart(model, { Name = "Grip", Size = Vector3.new(0.21, 0.55, 0.21), CFrame = CFrame.new(0, 0.22, 0), Color = VIEW_WOOD_DARK })
+		vpart(model, { Name = "Head", Size = Vector3.new(0.52, 0.56, 0.96), CFrame = CFrame.new(0, 2.05, -0.12), Color = VIEW_METAL, Material = Enum.Material.Metal })
+		vpart(model, { Name = "Claw", Size = Vector3.new(0.46, 0.34, 0.36), CFrame = CFrame.new(0, 1.86, 0.42) * CFrame.Angles(math.rad(24), 0, 0), Color = Color3.fromRGB(144, 150, 160), Material = Enum.Material.Metal })
+		currentSwingX = -72
+		swingDuration = 0.35
+	elseif tool == "Axe" and hasChainsaw then
+		buildArm(model, 0.24, -0.3, 0.62)
+		vpart(model, { Name = "ChainsawBody", Size = Vector3.new(0.54, 0.78, 1.35), CFrame = CFrame.new(0, 0.45, -0.25), Color = Color3.fromRGB(226, 116, 46) })
+		vpart(model, { Name = "ChainsawHandle", Size = Vector3.new(0.6, 0.16, 0.62), CFrame = CFrame.new(0, 0.98, -0.08), Color = VIEW_WOOD_DARK })
+		vpart(model, { Name = "ChainsawBlade", Size = Vector3.new(0.16, 0.4, 2.2), CFrame = CFrame.new(0, 0.5, -1.95), Color = VIEW_METAL, Material = Enum.Material.Metal })
+		for i = 0, 5 do
+			vpart(model, { Name = "Tooth", Size = Vector3.new(0.2, 0.14, 0.2), CFrame = CFrame.new(0, 0.74, -1.1 - i * 0.34), Color = Color3.fromRGB(92, 96, 104), Material = Enum.Material.Metal })
+		end
+		currentSwingX = -46
+		swingDuration = 0.28
+	else
+		-- Axe (or the upgraded golden axe).
+		buildArm(model, 0.24, -0.3, 0.62)
+		vpart(model, { Name = "Handle", Size = Vector3.new(0.17, 2.5, 0.17), CFrame = CFrame.new(0, 1.15, 0), Color = VIEW_WOOD })
+		vpart(model, { Name = "Grip", Size = Vector3.new(0.21, 0.6, 0.21), CFrame = CFrame.new(0, 0.24, 0), Color = VIEW_WOOD_DARK })
+		local headColor = betterAxe and VIEW_GOLD or VIEW_METAL
+		vpart(model, { Name = "AxeHead", Size = Vector3.new(0.22, 0.62, 0.95), CFrame = CFrame.new(0, 2.25, -0.34), Color = headColor, Material = Enum.Material.Metal })
+		vpart(model, { Name = "AxeBlade", Size = Vector3.new(0.24, 0.74, 0.16), CFrame = CFrame.new(0, 2.25, -0.86), Color = betterAxe and Color3.fromRGB(255, 214, 110) or Color3.fromRGB(224, 230, 238), Material = Enum.Material.Metal })
+		currentSwingX = -70
+		swingDuration = 0.36
+	end
+
+	if Config.GetUpgradeLevel(upgrades, "Lantern") > 0 then
+		local lamp = vpart(model, {
+			Name = "BeltLantern",
+			Size = Vector3.new(0.26, 0.36, 0.26),
+			CFrame = CFrame.new(-0.24, 0.05, 0.25),
+			Color = Color3.fromRGB(255, 202, 110),
+			Material = Enum.Material.Neon,
+		})
+		local light = Instance.new("PointLight")
+		light.Name = "ViewLanternLight"
+		light.Color = Color3.fromRGB(255, 196, 110)
+		light.Brightness = 2.2
+		light.Range = 24
+		light.Shadows = false
+		light.Parent = lamp
+	end
+
+	model.WorldPivot = CFrame.new()
+	return model
+end
+
+local function buildCargo(info)
+	for _, child in ipairs(cargoModel:GetChildren()) do
+		child:Destroy()
+	end
+	if not info or not info.carriedType or (info.carriedCount or 0) <= 0 then
+		return
+	end
+	local count = math.min(info.carriedCount, Config.Carry.MaxLimit)
+	if info.carriedType == "Log" or info.carriedType == "StrippedLog" then
+		local color = info.carriedType == "Log" and Color3.fromRGB(128, 84, 52) or Color3.fromRGB(226, 190, 134)
+		local material = info.carriedType == "Log" and Enum.Material.Wood or Enum.Material.SmoothPlastic
+		for i = 0, count - 1 do
+			vpart(cargoModel, {
+				Name = "CarriedLog",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(2.35, 0.62, 0.62),
+				CFrame = CFrame.new(0, (i - (count - 1) / 2) * 0.66, 0),
+				Color = color,
+				Material = material,
+			})
+		end
+	elseif info.carriedType == "Plank" then
+		for i = 0, count - 1 do
+			vpart(cargoModel, {
+				Name = "CarriedPlank",
+				Size = Vector3.new(2.2, 0.17, 0.84),
+				CFrame = CFrame.new(0, (i - (count - 1) / 2) * 0.22, 0),
+				Color = Color3.fromRGB(190, 142, 88),
+				Material = Enum.Material.WoodPlanks,
+			})
+		end
+	end
+	cargoModel.WorldPivot = CFrame.new()
+end
+
+function rebuildViewModel()
+	local upgrades = getUpgrades()
+	local info = getMyInfo()
+	local chainsaw = Config.GetUpgradeLevel(upgrades, "Chainsaw") > 0 and selectedTool == "Axe" and 1 or 0
+	local key = table.concat({
+		selectedTool,
+		tostring(chainsaw),
+		tostring(Config.GetUpgradeLevel(upgrades, "BetterAxe")),
+		tostring(Config.GetUpgradeLevel(upgrades, "Lantern")),
+		tostring(info and info.carriedType or "none"),
+		tostring(info and info.carriedCount or 0),
+	}, "|")
+	if key == viewKey and toolModel then
+		return
+	end
+	viewKey = key
+	if toolModel then
+		toolModel:Destroy()
+	end
+	toolModel = buildTool(selectedTool, upgrades)
+	toolModel.Parent = viewFolder
+	buildCargo(info)
+end
+
+rebuildViewModel()
+
+-- Tool pose helper.
+local function getToolBase(tool)
+	local hasChainsaw = Config.GetUpgradeLevel(getUpgrades(), "Chainsaw") > 0
+	if tool == "Hands" then
+		return Vector3.new(0.0, -0.38, -1.42), Vector3.new(math.rad(-6), 0, 0)
+	elseif tool == "Rod" then
+		return Vector3.new(0.86, -1.12, -1.28), Vector3.new(math.rad(10), math.rad(-8), math.rad(-6))
+	elseif tool == "Hammer" then
+		return Vector3.new(0.8, -1.05, -1.45), Vector3.new(math.rad(-24), math.rad(10), math.rad(-12))
+	elseif hasChainsaw then
+		return Vector3.new(0.72, -1.0, -1.36), Vector3.new(math.rad(-10), math.rad(-8), math.rad(-4))
+	end
+	return Vector3.new(0.82, -1.0, -1.45), Vector3.new(math.rad(-22), math.rad(10), math.rad(-14))
+end
+
+local function triggerSwing()
+	if fishingActive then
+		return
+	end
+	swingStart = os.clock()
+end
+
+local function doPrimaryAction()
+	if not inGame or modal ~= nil or guitarMode then
+		return
+	end
+	triggerSwing()
+	primaryActionRemote:FireServer()
+end
+
+-- Settings injection: the menu hides the USE button? No, USE is in the HUD.
+
+-- Fishing and guitar UI --------------------------------------------------------------
+function setFishingPhase(phase, extra)
+	fishingToken += 1
+	local token = fishingToken
+	if phase == "cast" then
+		fishingActive = true
+		fishingPanel.Visible = true
+		fishingLabel.Text = "Line cast... wait for the bobber to dip."
+		fishingLabel.TextColor3 = UI.Colors.Cream
+		useButton.Text = "USE"
+		playSfx("FishCast", 0.8)
+	elseif phase == "bite" then
+		fishingActive = true
+		fishingPanel.Visible = true
+		fishingLabel.Text = "A FISH IS BITING!  Tap USE / REEL IN now!"
