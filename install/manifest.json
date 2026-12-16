@@ -1,0 +1,78 @@
+{
+  "repo": "mewo010/we-build-cabins",
+  "rawBase": "https://raw.githubusercontent.com/mewo010/we-build-cabins/main/",
+  "files": [
+    "src/ReplicatedStorage/Shared/Config.lua",
+    "src/ReplicatedStorage/Shared/UI.lua",
+    "src/ServerScriptService/Bootstrap.server.lua",
+    "src/ServerScriptService/CabinModel.lua",
+    "src/ServerScriptService/GameService.lua",
+    "src/ServerScriptService/MapBuilder.lua",
+    "src/StarterGui/MainMenu.client.lua",
+    "src/StarterPlayerScripts/ClientMain.client.lua"
+  ],
+  "entries": [
+    {
+      "path": "src/ReplicatedStorage/Shared/Config.lua",
+      "service": "ReplicatedStorage",
+      "parent": [
+        "Shared"
+      ],
+      "className": "ModuleScript",
+      "name": "Config"
+    },
+    {
+      "path": "src/ReplicatedStorage/Shared/UI.lua",
+      "service": "ReplicatedStorage",
+      "parent": [
+        "Shared"
+      ],
+      "className": "ModuleScript",
+      "name": "UI"
+    },
+    {
+      "path": "src/ServerScriptService/Bootstrap.server.lua",
+      "service": "ServerScriptService",
+      "parent": [],
+      "className": "Script",
+      "name": "Bootstrap"
+    },
+    {
+      "path": "src/ServerScriptService/CabinModel.lua",
+      "service": "ServerScriptService",
+      "parent": [],
+      "className": "ModuleScript",
+      "name": "CabinModel"
+    },
+    {
+      "path": "src/ServerScriptService/GameService.lua",
+      "service": "ServerScriptService",
+      "parent": [],
+      "className": "ModuleScript",
+      "name": "GameService"
+    },
+    {
+      "path": "src/ServerScriptService/MapBuilder.lua",
+      "service": "ServerScriptService",
+      "parent": [],
+      "className": "ModuleScript",
+      "name": "MapBuilder"
+    },
+    {
+      "path": "src/StarterGui/MainMenu.client.lua",
+      "service": "StarterGui",
+      "parent": [],
+      "className": "LocalScript",
+      "name": "MainMenu"
+    },
+    {
+      "path": "src/StarterPlayerScripts/ClientMain.client.lua",
+      "service": "StarterPlayer",
+      "parent": [
+        "StarterPlayerScripts"
+      ],
+      "className": "LocalScript",
+      "name": "ClientMain"
+    }
+  ]
+}
