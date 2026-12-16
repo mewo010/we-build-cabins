@@ -349,18 +349,18 @@ musicToggle.MouseButton1Click:Connect(function()
 	musicOn = not musicOn
 	if musicOn then
 		local vol = lastMusicVolume > 0.001 and lastMusicVolume or 0.6
-		musicSlider.Set(vol, false)
+		UI.SetSlider(musicSlider, vol, false)
 		player:SetAttribute("WBC_MusicVolume", vol)
 	else
 		local current = player:GetAttribute("WBC_MusicVolume") or 0.6
 		if current > 0.001 then
 			lastMusicVolume = current
 		end
-		musicSlider.Set(0, false)
+		UI.SetSlider(musicSlider, 0, false)
 		player:SetAttribute("WBC_MusicVolume", 0)
 	end
 	musicToggle.Text = musicOn and "MUSIC: ON" or "MUSIC: OFF"
-	musicToggle.SetBaseColor(musicOn and UI.Colors.LeafDark or UI.Colors.PanelLight)
+	UI.SetBaseColor(musicToggle, musicOn and UI.Colors.LeafDark or UI.Colors.PanelLight)
 end)
 UI.Label(settingsPanel, {
 	Name = "SoundHint",
@@ -430,10 +430,10 @@ local playButton = UI.Button(mainPanel, {
 })
 UI.Stroke(playButton, Color3.fromRGB(255, 214, 140), 2.5, 0.1)
 playButton.MouseEnter:Connect(function()
-	playButton.SetBaseColor(Color3.fromRGB(240, 156, 58))
+	UI.SetBaseColor(playButton, Color3.fromRGB(240, 156, 58))
 end)
 playButton.MouseLeave:Connect(function()
-	playButton.SetBaseColor(Color3.fromRGB(220, 132, 42))
+	UI.SetBaseColor(playButton, Color3.fromRGB(220, 132, 42))
 end)
 
 local function makeMenuButton(text, y, color)
