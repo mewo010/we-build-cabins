@@ -30,6 +30,10 @@ UI.Fonts = {
 	Body = Enum.Font.Gotham,
 }
 
+-- Roblox instances cannot take new members, so helper methods live here,
+-- keyed weakly by the instance they belong to.
+UI._methods = setmetatable({}, { __mode = "k" })
+
 function UI.Create(className, props, children)
 	local instance = Instance.new(className)
 	if props then
@@ -172,18 +176,18 @@ function UI.Button(parent, props)
 		end
 	end)
 
-	function button.SetBaseColor(color)
-		baseColor = color
-		button.BackgroundColor3 = color
-	end
-
-	function button.SetEnabled(enabled)
-		button.Active = enabled
-		button.AutoButtonColor = false
-		button.BackgroundTransparency = enabled and button:GetAttribute("BaseTransparency") or 0.55
-		button.TextTransparency = enabled and 0 or 0.45
-		button.Active = enabled
-	end
+	UI._methods[button] = {
+		SetBaseColor = function(color)
+			baseColor = color
+			button.BackgroundColor3 = color
+		end,
+		SetEnabled = function(enabled)
+			button.AutoButtonColor = false
+			button.Active = enabled
+			button.BackgroundTransparency = enabled and button:GetAttribute("BaseTransparency") or 0.55
+			button.TextTransparency = enabled and 0 or 0.45
+		end,
+	}
 
 	button.Active = true
 	return button
@@ -217,10 +221,12 @@ function UI.ProgressBar(parent, props)
 	})
 	UI.Corner(fill, radius)
 
-	function frame.SetFraction(fraction)
-		local f = math.clamp(fraction or 0, 0, 1)
-		fill.Size = UDim2.fromScale(f, 1)
-	end
+	UI._methods[frame] = {
+		SetFraction = function(fraction)
+			local f = math.clamp(fraction or 0, 0, 1)
+			fill.Size = UDim2.fromScale(f, 1)
+		end,
+	}
 	return frame, fill
 end
 
@@ -356,16 +362,41 @@ function UI.Slider(opts)
 		end
 	end)
 
-	function holder.Set(value, fire)
-		apply(value, fire)
-	end
-
-	function holder.Get()
-		return current
-	end
+	UI._methods[holder] = {
+		Set = function(value, fire)
+			apply(value, fire)
+		end,
+		Get = function()
+			return current
+		end,
+	}
 
 	apply(current, false)
 	return holder
+end
+
+local function callMethod(instance, name, ...)
+	local methods = UI._methods[instance]
+	if methods and methods[name] then
+		return methods[name](...)
+	end
+	return nil
+end
+
+function UI.SetBaseColor(button, color)
+	callMethod(button, "SetBaseColor", color)
+end
+
+function UI.SetEnabled(button, enabled)
+	callMethod(button, "SetEnabled", enabled)
+end
+
+function UI.SetFraction(bar, fraction)
+	callMethod(bar, "SetFraction", fraction)
+end
+
+function UI.SetSlider(holder, value, fire)
+	callMethod(holder, "Set", value, fire)
 end
 
 return UI
