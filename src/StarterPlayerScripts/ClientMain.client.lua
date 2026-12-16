@@ -882,7 +882,7 @@ local function refreshShop()
 			Radius = 12,
 		})
 		buy:SetAttribute("Radius", 12)
-		buy.SetEnabled(canBuy)
+		UI.SetEnabled(buy, canBuy)
 		buy.MouseButton1Click:Connect(function()
 			if canBuy then
 				buyUpgradeRemote:FireServer(id)
@@ -1022,7 +1022,7 @@ local function refreshOrders()
 			Radius = 12,
 		})
 		accept:SetAttribute("Radius", 12)
-		accept.SetEnabled(canAccept)
+		UI.SetEnabled(accept, canAccept)
 		accept.MouseButton1Click:Connect(function()
 			if canAccept then
 				acceptOrderRemote:FireServer(id)
@@ -1088,7 +1088,7 @@ function updateHotbarSelection()
 		slot.stroke.Thickness = selected and 3.5 or 2
 		slot.stroke.Transparency = selected and 0 or 0.2
 		slot.button.BackgroundColor3 = selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight
-		slot.button.SetBaseColor(selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight)
+		UI.SetBaseColor(slot.button, selected and Color3.fromRGB(92, 62, 36) or UI.Colors.PanelLight)
 		slot.title.TextColor3 = selected and UI.Colors.Amber or UI.Colors.Cream
 	end
 end
@@ -1119,7 +1119,7 @@ local function updateHud()
 				suffix = "  •  DELIVER!"
 			end
 			row.title.Text = "Plot " .. tostring(i) .. ": " .. def.name .. "  " .. done .. "/" .. total .. " parts" .. suffix
-			row.bar.SetFraction(total > 0 and done / total or 0)
+			UI.SetFraction(row.bar, total > 0 and done / total or 0)
 			row.row.Visible = true
 		else
 			row.row.Visible = false
