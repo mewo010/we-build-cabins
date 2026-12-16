@@ -10,10 +10,22 @@
    https://raw.githubusercontent.com/mewo010/we-build-cabins/main/install/StudioInstall.lua
 4. Select all (**Ctrl+A**) and copy (**Ctrl+C**).
 5. Click the Studio **Command Bar**, paste (**Ctrl+V**) and press **Enter**.
-6. Wait for the Output message:
+6. Wait for the Output messages:
    `[We Build Cabins] Installed 8 files ... plus Remotes ...`
-7. Press **Play** (F5). Click **PLAY** on the main menu.
+   `[We Build Cabins] Map built in this place (... parts). Press Play (F5) to start.`
+   `[We Build Cabins] Map ready: ... parts, ... build steps OK.`
+   The camp (forest, lake, workshop, plots) now appears in the Studio view. Save the place to keep it.
+7. Press **Play** (F5). The server builds the map again in the running game (the Output shows `[We Build Cabins] Server ready.`). Click **PLAY** on the main menu.
 8. Invite friends from the Roblox menu. They join the same server and help build.
+
+## Update an existing place (for example, after a fix)
+
+Do **not** delete scripts by hand. Just run the installer again in the same place:
+
+1. Copy `install/StudioInstall.lua` again (Ctrl+A, Ctrl+C) — or click the plugin button **Install / Update We Build Cabins** if you use the plugin.
+2. Paste it into the Command Bar and press **Enter**.
+3. The installer replaces the 8 scripts in place (same names, same services), recreates `Remotes`, and rebuilds the `WeBuildCabinsWorld` folder. No duplicates are created. The rest of your place is not touched; Terrain is refilled with the grass plateau, lake and water.
+4. Press **Play** (F5). The Output must show `[We Build Cabins] Server ready.` before you click **PLAY**.
 
 One-line alternative (only if `loadstring` works in your Studio):
 
@@ -48,7 +60,8 @@ The plugin fetches the latest files from GitHub raw. If HTTP is off or you are o
 
 - **No Output message:** make sure the whole `StudioInstall.lua` file was pasted, then press Enter in the Command Bar again.
 - **Menu does not appear:** check the Output window for a red error. Make sure `MainMenu` is a **LocalScript** in `StarterGui`.
-- **World is missing or flat:** make sure `Bootstrap` is a **Script** in `ServerScriptService` and `MapBuilder`, `CabinModel`, `GameService` are **ModuleScripts** there.
+- **World is missing or flat:** re-run the installer (see "Update an existing place" above). It now builds the map at install time and prints `Map ready` or `Map step '<name>' failed: <reason>`. Press Play and check Output for `[We Build Cabins] Server ready.` If a build step fails, the rest of the camp still loads on a simpler layout, with a plain grass ground and stone spawn pad as fallbacks.
+- **Menu appears but PLAY does nothing:** the server did not finish starting. Open the Output window and read the red error and the `[We Build Cabins]` lines; send them to the developer.
 - **Plugin does nothing:** the plugin needs internet for GitHub updates, but it still installs from its built-in copy. Check the Output window for `[We Build Cabins]`.
 - **No sound:** this is normal. Add your own audio IDs in `Config.Sounds` (see README).
 

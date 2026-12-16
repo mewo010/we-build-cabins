@@ -119,6 +119,28 @@ for (const rel of [
 	ok(fs.existsSync(path.join(root, rel)), `required file exists: ${rel}`);
 }
 
+// 5b. Regression checks for the 2026-12 map fix.
+for (const file of srcFiles) {
+	const text = fs.readFileSync(file, "utf8");
+	ok(!/\.KeyboardKey\s*=/.test(text), `no invalid ProximityPrompt.KeyboardKey assignment in ${path.relative(root, file)} (use KeyboardKeyCode)`);
+}
+const mapBuilder = fs.readFileSync(path.join(root, "src/ServerScriptService/MapBuilder.lua"), "utf8");
+ok(mapBuilder.includes("prompt.KeyboardKeyCode"), "MapBuilder sets ProximityPrompt.KeyboardKeyCode");
+ok(mapBuilder.includes("function MapBuilder.BuildFallback("), "MapBuilder has BuildFallback for last-resort camps");
+ok(mapBuilder.includes("Map step '"), "MapBuilder reports the name of each failed build step");
+ok(/local ok, err = pcall\(fn\)/.test(mapBuilder), "MapBuilder runs each build step in pcall");
+ok(mapBuilder.includes("buildFallbackGround") && mapBuilder.includes("buildFallbackSpawn"), "MapBuilder has ground and spawn fallbacks");
+ok(mapBuilder.indexOf("world.Parent = workspace") < mapBuilder.indexOf("step(\"Lighting\""), "MapBuilder attaches the world folder to Workspace before building");
+ok(server.includes("prompt.KeyboardKeyCode"), "GameService sets ProximityPrompt.KeyboardKeyCode");
+ok(bootstrap.includes("return MapBuilder.Build()") && bootstrap.includes("return MapBuilder.BuildFallback()"), "Bootstrap calls MapBuilder.Build and BuildFallback");
+ok(/pcall\(function\(\)\s*\n\s*return MapBuilder\.Build\(\)/.test(bootstrap), "Bootstrap wraps MapBuilder.Build in pcall");
+ok(bootstrap.includes("Game logic failed to start"), "Bootstrap reports GameService startup errors");
+ok(core.includes("function buildMapInPlace("), "installer core defines buildMapInPlace");
+const commandBootstrap = fs.readFileSync(path.join(root, "scripts/templates/command_bootstrap.lua"), "utf8");
+const pluginBootstrap = fs.readFileSync(path.join(root, "scripts/templates/plugin_bootstrap.lua"), "utf8");
+ok(commandBootstrap.includes("buildMapInPlace()"), "command-bar bootstrap builds the map on install");
+ok(pluginBootstrap.includes("buildMapInPlace()"), "plugin bootstrap builds the map on install");
+
 // 6. First-person camera is forced in source.
 ok(/StarterPlayer\.CameraMode\s*=\s*Enum\.CameraMode\.LockFirstPerson/.test(bootstrap), "Bootstrap forces LockFirstPerson");
 ok(/CameraMode\s*=\s*Enum\.CameraMode\.LockFirstPerson/.test(server), "server forces LockFirstPerson on players");

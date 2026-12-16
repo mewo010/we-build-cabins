@@ -156,7 +156,7 @@ local function addPrompt(part, actionText, objectText, keyCode, holdDuration)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
-	prompt.KeyboardKey = keyCode or Enum.KeyCode.E
+	prompt.KeyboardKeyCode = keyCode or Enum.KeyCode.E
 	prompt.HoldDuration = holdDuration or 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
@@ -261,8 +261,16 @@ local function buildTerrain()
 	-- A flat bright grass plateau. Top surface is at GROUND_Y.
 	terrain:FillBlock(CFrame.new(0, -5.0, 0), Vector3.new(480, 10.8, 480), Enum.Material.Grass)
 	for _, lake in ipairs(Config.Locations.Lake) do
-		terrain:FillBall(Vector3.new(lake.x, GROUND_Y + 0.15, lake.z), lake.r, Enum.Material.Air)
-		terrain:FillBall(Vector3.new(lake.x, Config.WaterLevel, lake.z), lake.r - 0.6, Enum.Material.Water)
+		-- Carve a round basin, then fill it with water up to WaterLevel.
+		-- (A water ball would make a tall dome above the grass.)
+		local basinCenterY = GROUND_Y + 0.15
+		terrain:FillBall(Vector3.new(lake.x, basinCenterY, lake.z), lake.r, Enum.Material.Air)
+		local bottom = basinCenterY - lake.r
+		local waterTop = Config.WaterLevel
+		local height = waterTop - bottom
+		if height > 0.5 and lake.r > 1 then
+			terrain:FillCylinder(CFrame.new(lake.x, (waterTop + bottom) / 2, lake.z), height, math.max(0.5, lake.r - 0.6), Enum.Material.Water)
+		end
 	end
 end
 
@@ -1164,6 +1172,57 @@ local function buildSpawn(world)
 end
 
 -- Public API -------------------------------------------------------------------
+
+-- A large flat grass part, used only when Terrain is not available.
+-- Its top surface is at GROUND_Y, the same as the terrain plateau.
+local function buildFallbackGround(world)
+	local existing = world:FindFirstChild("FallbackGround")
+	if existing then
+		return existing
+	end
+	local ground = newPart(world, {
+		Name = "FallbackGround",
+		Size = Vector3.new(480, 4, 480),
+		CFrame = CFrame.new(0, GROUND_Y - 2, 0),
+		Color = Color3.fromRGB(86, 140, 72),
+		Material = Enum.Material.Grass,
+		CanCollide = true,
+		CastShadow = false,
+	})
+	return ground
+end
+
+-- A plain stone spawn pad, used only when the normal spawn step fails.
+local function buildFallbackSpawn(world)
+	local spawnFolder = world:FindFirstChild("Spawn")
+	if not spawnFolder then
+		spawnFolder = Instance.new("Folder")
+		spawnFolder.Name = "Spawn"
+		spawnFolder.Parent = world
+	end
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "CampSpawnFallback"
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Size = Vector3.new(11, 1.0, 11)
+	spawn.CFrame = CFrame.new(0, GROUND_Y + 0.5, 68)
+		spawn.TopSurface = Enum.SurfaceType.Smooth
+	spawn.Material = Enum.Material.Cobblestone
+	spawn.Color = Color3.fromRGB(152, 146, 136)
+	spawn.Parent = spawnFolder
+	return spawn
+end
+
+-- Runs one build step. A failed step never stops the rest of the camp.
+local function runStep(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[We Build Cabins] Map step '" .. name .. "' failed: " .. tostring(err))
+	end
+	return ok
+end
+
 function MapBuilder.Build()
 	-- Idempotent clean-up.
 	local old = workspace:FindFirstChild(WORLD_NAME)
@@ -1175,11 +1234,11 @@ function MapBuilder.Build()
 		oldHidden:Destroy()
 	end
 
-	buildLighting()
-	buildTerrain()
-
+	-- Create and attach the world folder first. If any step fails later, the
+	-- rest of the camp is still visible and the player can still walk around.
 	local world = Instance.new("Folder")
 	world.Name = WORLD_NAME
+	world.Parent = workspace
 
 	local stations = Instance.new("Folder")
 	stations.Name = "Stations"
@@ -1191,28 +1250,92 @@ function MapBuilder.Build()
 	pickups.Name = "Pickups"
 	pickups.Parent = world
 
-	buildInteract(world)
-	buildOrderBoard(world, world.Interact)
-	buildWorkbench(world)
-	buildSawStation(world)
-	buildShop(world)
-	buildToolRack(world)
-	buildPlots(world)
-	buildLumberYard(world)
-	buildPaths(world, props)
-	buildCampfire(world)
-	buildTent(world)
-	buildSauna(world)
-	buildDock(world)
-	buildMountains(world)
-	buildRocks(world)
-	buildForage(world)
-	buildUpgradeProps(world)
-	buildSpawn(world)
-	buildBounds(world)
-	buildForest(world)
+	local failures = 0
+	local total = 0
+	local function step(name, fn)
+		total += 1
+		if not runStep(name, fn) then
+			failures += 1
+		end
+	end
 
-	world.Parent = workspace
+	step("Lighting", buildLighting)
+	local terrainOk = false
+	total += 1
+	terrainOk = runStep("Terrain", buildTerrain)
+	if not terrainOk then
+		failures += 1
+		step("Fallback ground", function()
+			buildFallbackGround(world)
+		end)
+	end
+
+	step("Interact spots", function() buildInteract(world) end)
+	step("Order board", function() buildOrderBoard(world, world:FindFirstChild("Interact")) end)
+	step("Workbench", function() buildWorkbench(world) end)
+	step("Saw station", function() buildSawStation(world) end)
+	step("Shop", function() buildShop(world) end)
+	step("Tool rack", function() buildToolRack(world) end)
+	step("Plots", function() buildPlots(world) end)
+	step("Lumber yard", function() buildLumberYard(world) end)
+	step("Paths", function() buildPaths(world, props) end)
+	step("Campfire", function() buildCampfire(world) end)
+	step("Tent", function() buildTent(world) end)
+	step("Sauna", function() buildSauna(world) end)
+	step("Dock", function() buildDock(world) end)
+	step("Mountains", function() buildMountains(world) end)
+	step("Rocks", function() buildRocks(world) end)
+	step("Forage", function() buildForage(world) end)
+	step("Upgrade props", function() buildUpgradeProps(world) end)
+	step("Spawn", function() buildSpawn(world) end)
+	step("World bounds", function() buildBounds(world) end)
+	step("Forest", function() buildForest(world) end)
+
+	local spawnFolder = world:FindFirstChild("Spawn")
+	if not spawnFolder or not spawnFolder:FindFirstChildOfClass("SpawnLocation") then
+		failures += 1
+		step("Fallback spawn", function()
+			buildFallbackSpawn(world)
+		end)
+	end
+
+	local partCount = #world:GetDescendants()
+	if failures > 0 then
+		warn(string.format("[We Build Cabins] Map built with %d problem(s) in %d step(s). %d parts are in the place; the camp still works on a simpler layout.", failures, total, partCount))
+		warn("[We Build Cabins] Read the 'Map step ... failed' lines above for the exact cause.")
+	else
+		print(string.format("[We Build Cabins] Map ready: %d parts, %d build steps OK.", partCount, total))
+	end
+	pcall(function()
+		world:SetAttribute("BuildFailures", failures)
+	end)
+	return world
+end
+
+-- Last-resort world: ground, spawn pad and the empty folders GameService needs.
+-- Used by Bootstrap when MapBuilder.Build() itself cannot run.
+function MapBuilder.BuildFallback()
+	local world = workspace:FindFirstChild(WORLD_NAME)
+	if not world or not world:IsA("Folder") then
+		if world then
+			world:Destroy()
+		end
+		world = Instance.new("Folder")
+		world.Name = WORLD_NAME
+		world.Parent = workspace
+	end
+	for _, name in ipairs({ "Stations", "Props", "Pickups", "Plots", "Trees", "Forage" }) do
+		if not world:FindFirstChild(name) then
+			local folder = Instance.new("Folder")
+			folder.Name = name
+			folder.Parent = world
+		end
+	end
+	pcall(buildFallbackGround, world)
+	local spawnFolder = world:FindFirstChild("Spawn")
+	if not spawnFolder or not spawnFolder:FindFirstChildOfClass("SpawnLocation") then
+		pcall(buildFallbackSpawn, world)
+	end
 	return world
 end
 

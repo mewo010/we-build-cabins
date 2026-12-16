@@ -82,7 +82,8 @@ button.Click:Connect(function()
 		end
 		local summary = installAll(sources, label)
 		print(summary)
-		print("[We Build Cabins] Done. Press Play to start building. Click the same button again any time to update.")
+		buildMapInPlace()
+		print("[We Build Cabins] Done. Press Play (F5) to start building. Click the same button again any time to update.")
 	end)
 	if not ok then
 		warn("[We Build Cabins] Install failed: " .. tostring(err))

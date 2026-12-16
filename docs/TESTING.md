@@ -4,13 +4,15 @@ Roblox Studio was not available while this project was built. Use this list for 
 
 ## 1. Install
 - [ ] New Baseplate → paste `install/StudioInstall.lua` into the Command Bar → Enter.
-- [ ] Output shows `[We Build Cabins] Installed 8 files ... plus Remotes ... Missing: 0`.
-- [ ] Run the installer a second time. Output still says 8 files; no duplicate scripts or RemoteEvents appear in Explorer.
+- [ ] Output shows `[We Build Cabins] Installed 8 files ... plus Remotes ... Missing: 0. Failed: 0.`, then `[We Build Cabins] Map built in this place (... parts)` and `[We Build Cabins] Map ready: ... parts, ... build steps OK.`
+- [ ] The forest, lake, camp and plots are visible in the Studio viewport right after install (edit mode), not only after Play.
+- [ ] Run the installer a second time. Output still says 8 files and `Map ready`; no duplicate scripts, RemoteEvents or `WeBuildCabinsWorld` folders appear in Explorer.
 - [ ] Explorer shows `ReplicatedStorage/Shared/Config`, `UI`; `ReplicatedStorage/Remotes` with 10 RemoteEvents; `ServerScriptService/Bootstrap` (Script), `MapBuilder`, `CabinModel`, `GameService` (ModuleScripts); `StarterPlayer/StarterPlayerScripts/ClientMain` (LocalScript); `StarterGui/MainMenu` (LocalScript).
 - [ ] Optional: test the plugin button and the `.rbxmx` import path too.
 
 ## 2. Main menu
-- [ ] Press Play. The menu shows **WE BUILD CABINS**, a slowly rotating view of the forest/camp/lake, and the buttons Play, Controls, Settings, Credits.
+- [ ] Press Play. Output shows `[We Build Cabins] Server starting...`, `[We Build Cabins] Map ready: ... parts, ... build steps OK.`, then `[We Build Cabins] Server ready. Click PLAY on the main menu.`
+- [ ] The menu shows **WE BUILD CABINS**, a slowly rotating view of the forest/camp/lake, and the buttons Play, Controls, Settings, Credits.
 - [ ] Controls, Settings and Credits panels open and close with BACK.
 - [ ] Settings sliders drag with mouse; music toggle changes label; sensitivity changes mouse look after Play.
 - [ ] Invite friends hint is visible.
@@ -19,7 +21,7 @@ Roblox Studio was not available while this project was built. Use this list for 
 
 ## 3. Map
 - [ ] Spawn is on the stone pad facing the Order Board and welcome arch.
-- [ ] Lake is blue with a dock; mountains with snow are visible in the distance.
+- [ ] Lake is blue, flat at ground level (not a tall water dome) with a dock and shore; mountains with snow are visible in the distance.
 - [ ] Workshop has workbench, tool rack, saw mill and shop stall with awning.
 - [ ] Lumber yard, campfire with seat logs and guitar, tent, sauna, mushrooms and berry bushes exist.
 - [ ] Four stone plots exist. Plot 2 shows the LOCKED board. Plots 3 and 4 show glowing blue blueprint previews.
@@ -89,7 +91,8 @@ Roblox Studio was not available while this project was built. Use this list for 
 
 ## Known things to check first
 - Viewmodel pose and swing feel (camera-relative offsets were tuned without Studio).
-- Terrain lake shape and shoreline.
+- Terrain lake shape and shoreline (lake water is a flat cylinder at `Config.WaterLevel` inside a carved basin).
+- Map failure fallback: temporarily break one MapBuilder step and confirm the Output shows `Map step '<name>' failed: ...`, the rest of the camp still appears, and `Bootstrap` still prints `Server ready`.
 - Sign text fit on the Order Board, shop and station signs.
 - Whether `ProximityPrompt` keys E/R/F conflict when several prompts sit on one part (Workbench has E, R and F).
 - Whether the `.rbxmx` import places services correctly in your Studio version.

@@ -18,9 +18,12 @@ You need Roblox Studio on your PC. A new **Baseplate** place is best.
    **https://raw.githubusercontent.com/mewo010/we-build-cabins/main/install/StudioInstall.lua**
 4. Press **Ctrl+A** then **Ctrl+C** to copy the whole file.
 5. Click inside the Studio **Command Bar**, press **Ctrl+V**, then press **Enter**.
-6. Wait for the Output window to say:
+6. Wait for the Output window to show these lines:
    `[We Build Cabins] Installed 8 files ... plus Remotes ...`
-7. Press **Play** (F5). The main menu appears with a live forest camera. Click **PLAY**.
+   `[We Build Cabins] Map built in this place (... parts). Press Play (F5) to start.`
+   `[We Build Cabins] Map ready: ... parts, ... build steps OK.`
+   The forest, lake and camp now appear in the Studio view. Save the place if you want to keep them.
+7. Press **Play** (F5). The server builds the map again in the running game and prints `[We Build Cabins] Server ready.` The main menu appears with a live forest camera. Click **PLAY**.
 8. Invite friends: open the **Roblox menu → Invite Friends** (or Share). Friends who join your server build the same cabins with you.
 
 **One-line option:** if `loadstring` works in your Studio, paste this in the Command Bar instead of steps 3–5:
@@ -41,7 +44,7 @@ The plugin adds a button named **Install / Update We Build Cabins** in the **Plu
 4. Restart Studio. Open your Baseplate and click **Install / Update We Build Cabins** in the **Plugins** tab.
 5. Press **Play**.
 
-The plugin source is in `plugin/WeBuildCabinsInstaller.lua`. It tries `install/manifest.json` and the Luau files from `https://raw.githubusercontent.com/mewo010/we-build-cabins/main/...` with `HttpService`. If HTTP is off or offline, it uses the hardcoded file list and built-in sources. Re-running it updates files in place and never duplicates them.
+The plugin source is in `plugin/WeBuildCabinsInstaller.lua`. It tries `install/manifest.json` and the Luau files from `https://raw.githubusercontent.com/mewo010/we-build-cabins/main/...` with `HttpService`. If HTTP is off or offline, it uses the hardcoded file list and built-in sources. Re-running it updates files in place, never duplicates them, and builds the map in the place right away. To update an existing place, run the installer again (paste `install/StudioInstall.lua` or click the plugin button) in the same place; your scripts are replaced in place, and the `WeBuildCabinsWorld` folder is rebuilt without duplicates.
 
 ### Optional: offline `.rbxmx` import (no HTTP)
 
@@ -88,7 +91,7 @@ The camera is locked to **first person** for gameplay. The only non-first-person
 - **Forage**: mushrooms and berry bushes in the forest.
 - Bright low-poly colours, terrain grass, Atmosphere, Bloom, SunRays, soft shadows and a 12-minute day-night cycle.
 
-`MapBuilder.Build()` is idempotent: it removes the old `WeBuildCabinsWorld` folder and rebuilds everything cleanly.
+`MapBuilder.Build()` is idempotent: it removes the old `WeBuildCabinsWorld` folder and rebuilds everything cleanly. It also runs at install time, so the camp is visible in Studio before you press Play. Each build step runs in its own `pcall`: if one step fails, the Output shows `[We Build Cabins] Map step '<name>' failed: <reason>`, the rest of the camp still loads, and the game falls back to a plain grass ground or spawn pad when Terrain or the spawn fails. `Bootstrap.server.lua` prints `[We Build Cabins] Server ready.` when the game logic starts.
 
 ### Core loop
 1. **Accept an order** at the Order Board (press **E**). A stone foundation gets glowing blue blueprint outlines for every part.

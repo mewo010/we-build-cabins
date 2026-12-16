@@ -88,7 +88,7 @@ end
 
 -- Installs every file. sources[path] overrides the built-in copy when present.
 function installAll(sources, label)
-	local done, missing = 0, 0
+	local done, missing, failed = 0, 0, 0
 	for _, info in ipairs(EMBEDDED_FILES) do
 		local source = nil
 		if type(sources) == "table" then
@@ -98,9 +98,16 @@ function installAll(sources, label)
 			source = EMBEDDED_SOURCES[info.path]
 		end
 		if type(source) == "string" and #source >= 5 then
-			local parent = getTargetParent(info.service, info.parent or {})
-			installScript(parent, info.className, info.name, source)
-			done += 1
+			local ok, err = pcall(function()
+				local parent = getTargetParent(info.service, info.parent or {})
+				installScript(parent, info.className, info.name, source)
+			end)
+			if ok then
+				done += 1
+			else
+				failed += 1
+				warn("[We Build Cabins] Could not install " .. tostring(info.path) .. ": " .. tostring(err))
+			end
 		else
 			missing += 1
 			warn("[We Build Cabins] Missing source for " .. tostring(info.path))
@@ -115,9 +122,35 @@ function installAll(sources, label)
 	end)
 
 	return string.format(
-		"[We Build Cabins] Installed %d files into ReplicatedStorage, ServerScriptService, StarterPlayerScripts and StarterGui, plus Remotes (%s). Missing: %d.",
+		"[We Build Cabins] Installed %d files into ReplicatedStorage, ServerScriptService, StarterPlayerScripts and StarterGui, plus Remotes (%s). Missing: %d. Failed: %d.",
 		done,
 		label or "built-in copy",
-		missing
+		missing,
+		failed
 	)
+end
+
+-- Builds the camp map in the place right now (edit mode), so the forest, lake,
+-- workshop and plots are visible before Play. Safe to run many times.
+-- The server runs MapBuilder.Build() again on Play; that copy is separate from
+-- the saved place, so the edit view is not changed by Play.
+function buildMapInPlace()
+	local serverScriptService = game:GetService("ServerScriptService")
+	local mapModule = serverScriptService:FindFirstChild("MapBuilder")
+	if not mapModule or not mapModule:IsA("ModuleScript") then
+		warn("[We Build Cabins] MapBuilder is missing, so the map cannot be built now. Press Play; the server tries again.")
+		return false
+	end
+	local ok, result = pcall(function()
+		local MapBuilder = require(mapModule)
+		local world = MapBuilder.Build()
+		return #world:GetDescendants()
+	end)
+	if ok then
+		print(string.format("[We Build Cabins] Map built in this place (%d parts). Press Play (F5) to start.", tonumber(result) or 0))
+		return true
+	end
+	warn("[We Build Cabins] Map build in this place failed: " .. tostring(result))
+	warn("[We Build Cabins] Press Play (F5). The server builds the map again and prints the exact failing step.")
+	return false
 end

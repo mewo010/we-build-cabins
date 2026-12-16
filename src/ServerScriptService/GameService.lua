@@ -467,7 +467,7 @@ function GameService.Start(world)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Pick Up Raw Log"
 		prompt.ObjectText = "Felled Pine"
-		prompt.KeyboardKey = Enum.KeyCode.E
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 9
 		prompt.RequiresLineOfSight = false
@@ -847,7 +847,7 @@ function GameService.Start(world)
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.ActionText = "Sleep Until Morning"
 			prompt.ObjectText = def.name .. " Bed"
-			prompt.KeyboardKey = Enum.KeyCode.E
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
 			prompt.HoldDuration = 0.5
 			prompt.MaxActivationDistance = 8
 			prompt.RequiresLineOfSight = false
@@ -950,7 +950,7 @@ function GameService.Start(world)
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.ActionText = "Build " .. part.label
 				prompt.ObjectText = part.cost .. " " .. Config.ResourceLabel(part.costType, part.cost)
-				prompt.KeyboardKey = Enum.KeyCode.E
+				prompt.KeyboardKeyCode = Enum.KeyCode.E
 				prompt.HoldDuration = 0
 				prompt.MaxActivationDistance = 9
 				prompt.RequiresLineOfSight = false
@@ -1251,7 +1251,7 @@ function GameService.Start(world)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = actionText
 		prompt.ObjectText = objectText
-		prompt.KeyboardKey = keyCode or Enum.KeyCode.E
+		prompt.KeyboardKeyCode = keyCode or Enum.KeyCode.E
 		prompt.HoldDuration = holdDuration or 0
 		prompt.MaxActivationDistance = 10
 		prompt.RequiresLineOfSight = false
