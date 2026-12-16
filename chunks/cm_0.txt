@@ -1,0 +1,510 @@
+--!nonstrict
+-- We Build Cabins - client: HUD, viewmodel, shop, order board, fishing, guitar and effects.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(shared:WaitForChild("Config"))
+local UI = require(shared:WaitForChild("UI"))
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes", 45)
+if not remotes then
+	warn("[We Build Cabins] Remotes folder did not appear. The server script may not be installed correctly.")
+	return
+end
+local stateRemote = remotes:WaitForChild("State")
+local notifyRemote = remotes:WaitForChild("Notify")
+local fxRemote = remotes:WaitForChild("Fx")
+local setToolRemote = remotes:WaitForChild("SetTool")
+local primaryActionRemote = remotes:WaitForChild("PrimaryAction")
+local acceptOrderRemote = remotes:WaitForChild("AcceptOrder")
+local deliverRemote = remotes:WaitForChild("Deliver")
+local buyUpgradeRemote = remotes:WaitForChild("BuyUpgrade")
+local playNoteRemote = remotes:WaitForChild("PlayNote")
+
+-- Client state ---------------------------------------------------------------
+local myState = nil
+local myInfo = nil
+local inGame = player:GetAttribute("WBC_InGame") == true
+local selectedTool = "Axe"
+local lastToolClick = -10
+local modal = nil
+local guitarMode = false
+local guitarToken = 0
+local fishingActive = false
+local fishingToken = 0
+local toasts = {}
+
+-- Forward declarations for functions and viewmodel state used by early button callbacks.
+local updateHotbarSelection
+local rebuildViewModel
+local setModal
+local setFishingPhase
+local viewKey = ""
+local toolModel = nil
+local swingStart = -1
+local swingDuration = 0.36
+local currentSwingX = -68
+local DebrisAdd
+
+local function getMyInfo()
+	return myInfo
+end
+
+local function getTeam()
+	if myState and myState.team then
+		return myState.team
+	end
+	return { logs = 0, bark = 0, stripped = 0, planks = 0, money = 0 }
+end
+
+local function getUpgrades()
+	if myState and myState.upgrades then
+		return myState.upgrades
+	end
+	return Config.NewUpgrades()
+end
+
+-- Settings and optional sounds -------------------------------------------------
+local function getMusicVolume()
+	return player:GetAttribute("WBC_MusicVolume") or Config.DefaultSettings.MusicVolume
+end
+local function getSfxVolume()
+	return player:GetAttribute("WBC_SfxVolume") or Config.DefaultSettings.SfxVolume
+end
+
+local musicSound = nil
+local function refreshMusic()
+	local id = Config.Sounds.Music
+	local volume = getMusicVolume()
+	if type(id) ~= "string" or id == "" or volume <= 0.001 then
+		if musicSound then
+			musicSound:Destroy()
+			musicSound = nil
+		end
+		return
+	end
+	if not musicSound then
+		musicSound = Instance.new("Sound")
+		musicSound.Name = "WBC_Music"
+		musicSound.Looped = true
+		musicSound.SoundId = id
+		musicSound.Parent = SoundService
+		musicSound:Play()
+	end
+	musicSound.Volume = math.clamp(volume * 0.6, 0, 10)
+end
+
+local function playSfx(name, volumeScale)
+	local id = Config.Sounds[name]
+	if type(id) ~= "string" or id == "" then
+		return
+	end
+	local volume = getSfxVolume() * (volumeScale or 1)
+	if volume <= 0.001 then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.Volume = math.clamp(volume, 0, 10)
+	sound.Parent = SoundService
+	sound:Play()
+	task.delay(8, function()
+		if sound then
+			sound:Destroy()
+		end
+	end)
+end
+
+UserInputService.MouseDeltaSensitivity = math.clamp(player:GetAttribute("WBC_Sensitivity") or 1, 0.2, 3)
+player:GetAttributeChangedSignal("WBC_Sensitivity"):Connect(function()
+	UserInputService.MouseDeltaSensitivity = math.clamp(player:GetAttribute("WBC_Sensitivity") or 1, 0.2, 3)
+end)
+player:GetAttributeChangedSignal("WBC_MusicVolume"):Connect(refreshMusic)
+refreshMusic()
+
+-- HUD --------------------------------------------------------------------------
+local hudGui = Instance.new("ScreenGui")
+hudGui.Name = "WBC_HUD"
+hudGui.ResetOnSpawn = false
+hudGui.IgnoreGuiInset = true
+hudGui.DisplayOrder = 10
+hudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+hudGui.Enabled = inGame
+hudGui.Parent = playerGui
+
+-- Top left: team money and orders.
+local topLeft = UI.Panel(hudGui, {
+	Name = "TopLeft",
+	Position = UDim2.fromOffset(16, 16),
+	Size = UDim2.fromOffset(346, 206),
+	BackgroundTransparency = 0.1,
+})
+local moneyLabel = UI.Label(topLeft, {
+	Name = "Money",
+	Position = UDim2.fromOffset(16, 10),
+	Size = UDim2.new(1, -32, 0, 34),
+	Text = "TEAM FUNDS   $0",
+	Font = UI.Fonts.Title,
+	TextSize = 26,
+	TextColor3 = UI.Colors.Amber,
+})
+local ordersCountLabel = UI.Label(topLeft, {
+	Name = "OrdersCount",
+	Position = UDim2.fromOffset(16, 44),
+	Size = UDim2.new(1, -32, 0, 20),
+	Text = "Orders completed: 0",
+	Font = UI.Fonts.Body,
+	TextSize = 14,
+	TextColor3 = UI.Colors.Muted,
+})
+local orderRows = {}
+for i = 1, 2 do
+	local row = UI.Panel(topLeft, {
+		Name = "OrderRow" .. tostring(i),
+		Position = UDim2.fromOffset(12, 70 + (i - 1) * 62),
+		Size = UDim2.new(1, -24, 0, 56),
+		BackgroundColor3 = UI.Colors.PanelLight,
+		BackgroundTransparency = 0.2,
+		Visible = false,
+	})
+	local title = UI.Label(row, {
+		Name = "Title",
+		Position = UDim2.fromOffset(10, 5),
+		Size = UDim2.new(1, -20, 0, 24),
+		Text = "",
+		Font = UI.Fonts.Heading,
+		TextSize = 14,
+		TextColor3 = UI.Colors.Cream,
+	})
+	local bar = UI.ProgressBar(row, {
+		Name = "Bar",
+		Position = UDim2.fromOffset(10, 34),
+		Size = UDim2.new(1, -20, 0, 11),
+		FillColor = UI.Colors.Leaf,
+	})
+	orderRows[i] = { row = row, title = title, bar = bar }
+end
+
+-- Top center: compass and objective.
+local compass = UI.Panel(hudGui, {
+	Name = "Compass",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.fromOffset(410, 68),
+	BackgroundTransparency = 0.12,
+})
+local compassArrow = UI.Label(compass, {
+	Name = "Arrow",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(40, 34),
+	Size = UDim2.fromOffset(52, 52),
+	Text = "▲",
+	Font = UI.Fonts.Heading,
+	TextSize = 40,
+	TextColor3 = UI.Colors.Amber,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextYAlignment = Enum.TextYAlignment.Center,
+	Rotation = 0,
+})
+local compassTitle = UI.Label(compass, {
+	Name = "Title",
+	Position = UDim2.fromOffset(78, 10),
+	Size = UDim2.new(1, -92, 0, 26),
+	Text = "Loading camp...",
+	Font = UI.Fonts.Heading,
+	TextSize = 16,
+	TextColor3 = UI.Colors.Cream,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+local compassSub = UI.Label(compass, {
+	Name = "Sub",
+	Position = UDim2.fromOffset(78, 36),
+	Size = UDim2.new(1, -92, 0, 22),
+	Text = "",
+	Font = UI.Fonts.Body,
+	TextSize = 14,
+	TextColor3 = UI.Colors.Muted,
+})
+
+-- Top right: time, day phase, pantry.
+local topRight = UI.Panel(hudGui, {
+	Name = "TopRight",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 16),
+	Size = UDim2.fromOffset(236, 98),
+	BackgroundTransparency = 0.12,
+})
+local clockLabel = UI.Label(topRight, {
+	Name = "Clock",
+	Position = UDim2.fromOffset(14, 8),
+	Size = UDim2.fromOffset(110, 32),
+	Text = "10:00",
+	Font = UI.Fonts.Heading,
+	TextSize = 26,
+	TextColor3 = UI.Colors.Cream,
+})
+local phaseLabel = UI.Label(topRight, {
+	Name = "Phase",
+	Position = UDim2.fromOffset(124, 15),
+	Size = UDim2.new(1, -138, 0, 22),
+	Text = "Daytime",
+	Font = UI.Fonts.Heading,
+	TextSize = 14,
+	TextColor3 = UI.Colors.Amber,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
+local pantryLabel = UI.Label(topRight, {
+	Name = "Pantry",
+	Position = UDim2.fromOffset(14, 46),
+	Size = UDim2.new(1, -28, 0, 44),
+	Text = "Pantry: empty",
+	Font = UI.Fonts.Body,
+	TextSize = 13,
+	TextColor3 = UI.Colors.Muted,
+	TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+
+-- Bottom resource pill, carried label and progress bar.
+local resourcePill = UI.Panel(hudGui, {
+	Name = "ResourcePill",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -134),
+	Size = UDim2.fromOffset(580, 38),
+	BackgroundTransparency = 0.12,
+})
+local resourceLabels = {}
+for i, info in ipairs({
+	{ key = "logs", label = "Logs", color = Color3.fromRGB(232, 190, 132) },
+	{ key = "stripped", label = "Stripped", color = Color3.fromRGB(250, 222, 168) },
+	{ key = "planks", label = "Planks", color = Color3.fromRGB(214, 176, 122) },
+	{ key = "bark", label = "Bark", color = Color3.fromRGB(172, 132, 100) },
+}) do
+	local lbl = UI.Label(resourcePill, {
+		Name = info.key,
+		Position = UDim2.new((i - 1) / 4, 0, 0, 0),
+		Size = UDim2.new(1 / 4, 0, 1, 0),
+		Text = info.label .. " 0",
+		Font = UI.Fonts.Heading,
+		TextSize = 15,
+		TextColor3 = info.color,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	resourceLabels[info.key] = lbl
+end
+
+local carriedLabel = UI.Label(hudGui, {
+	Name = "Carried",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -98),
+	Size = UDim2.fromOffset(600, 26),
+	Text = "Carrying: nothing (0/1)",
+	Font = UI.Fonts.Heading,
+	TextSize = 16,
+	TextColor3 = UI.Colors.Cream,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+UI.Stroke(carriedLabel, Color3.fromRGB(20, 14, 10), 2, 0.35)
+
+-- Hotbar.
+local hotbarHolder = UI.Create("Frame", {
+	Name = "Hotbar",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -16),
+	Size = UDim2.fromOffset(296, 78),
+	Parent = hudGui,
+})
+local hotbarSlots = {}
+
+local function drawSlotIcon(iconFrame, toolId)
+	if toolId == "Axe" then
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(178, 122, 70),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(7, 34),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(26, 20),
+			Rotation = 32,
+			Parent = iconFrame,
+		})
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(208, 214, 222),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(26, 12),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(34, 9),
+			Rotation = 32,
+			Parent = iconFrame,
+		})
+	elseif toolId == "Hands" then
+		for _, dx in ipairs({ 17, 35 }) do
+			local palm = UI.Create("Frame", {
+				BackgroundColor3 = Color3.fromRGB(238, 202, 162),
+				BorderSizePixel = 0,
+				Size = UDim2.fromOffset(15, 22),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(dx, 21),
+				Parent = iconFrame,
+			})
+			UI.Corner(palm, 5)
+			UI.Create("Frame", {
+				BackgroundColor3 = Color3.fromRGB(84, 142, 92),
+				BorderSizePixel = 0,
+				Size = UDim2.fromOffset(16, 11),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(dx, 35),
+				Parent = iconFrame,
+			})
+		end
+	elseif toolId == "Hammer" then
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(178, 122, 70),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(7, 34),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(26, 20),
+			Rotation = 28,
+			Parent = iconFrame,
+		})
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(196, 202, 210),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(28, 14),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(34, 8),
+			Rotation = 28,
+			Parent = iconFrame,
+		})
+	elseif toolId == "Rod" then
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(222, 188, 134),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(4, 40),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(28, 20),
+			Rotation = 38,
+			Parent = iconFrame,
+		})
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(235, 235, 235),
+			BorderSizePixel = 0,
+			BackgroundTransparency = 0.25,
+			Size = UDim2.fromOffset(2, 18),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(43, 24),
+			Parent = iconFrame,
+		})
+		UI.Create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(224, 82, 70),
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(7, 7),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(43, 34),
+			Parent = iconFrame,
+		})
+	end
+end
+
+for i, tool in ipairs(Config.Tools) do
+	local slot = UI.Button(hotbarHolder, {
+		Name = "Slot" .. tostring(i),
+		Position = UDim2.fromOffset(4 + (i - 1) * 74, 2),
+		Size = UDim2.fromOffset(66, 74),
+		BackgroundColor3 = UI.Colors.PanelLight,
+		Text = "",
+		Radius = 12,
+	})
+	slot:SetAttribute("Radius", 12)
+	local stroke = UI.Stroke(slot, UI.Colors.Wood, 2.5, 0.05)
+	local iconFrame = UI.Create("Frame", {
+		Name = "Icon",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(56, 44),
+		Position = UDim2.fromOffset(5, 6),
+		Parent = slot,
+	})
+	drawSlotIcon(iconFrame, tool.id)
+	local keyLabel = UI.Label(slot, {
+		Name = "Key",
+		Position = UDim2.fromOffset(6, 3),
+		Size = UDim2.fromOffset(22, 18),
+		Text = tool.key,
+		Font = UI.Fonts.Heading,
+		TextSize = 13,
+		TextColor3 = UI.Colors.Amber,
+	})
+	local titleLabel = UI.Label(slot, {
+		Name = "ToolName",
+		Position = UDim2.fromOffset(0, 51),
+		Size = UDim2.fromOffset(66, 18),
+		Text = tool.name,
+		Font = UI.Fonts.Heading,
+		TextSize = 12,
+		TextColor3 = UI.Colors.Cream,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	hotbarSlots[i] = { button = slot, stroke = stroke, title = titleLabel, key = keyLabel, tool = tool }
+	slot.MouseButton1Click:Connect(function()
+		if guitarMode or modal then
+			return
+		end
+		lastToolClick = os.clock()
+		selectedTool = tool.id
+		setToolRemote:FireServer(tool.id)
+		viewKey = ""
+		rebuildViewModel()
+		updateHotbarSelection()
+		swingStart = -1
+		playSfx("Click", 0.6)
+	end)
+end
+
+-- USE button (mouse or touch).
+local useButton = UI.Button(hudGui, {
+	Name = "UseButton",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -26, 1, -24),
+	Size = UDim2.fromOffset(126, 92),
+	Text = "USE",
+	Font = UI.Fonts.Title,
+	TextSize = 26,
+	BackgroundColor3 = Color3.fromRGB(214, 130, 44),
+	Radius = 24,
+})
+useButton:SetAttribute("Radius", 24)
+UI.Stroke(useButton, Color3.fromRGB(255, 214, 140), 2.5, 0.1)
+UI.Label(useButton, {
+	Name = "Hint",
+	Position = UDim2.new(0, 0, 1, -24),
+	Size = UDim2.new(1, 0, 0, 18),
+	Text = "Swing  •  Reel",
+	Font = UI.Fonts.Body,
+	TextSize = 12,
+	TextColor3 = UI.Colors.Cream,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+-- Crosshair dot.
+local crosshair = UI.Create("Frame", {
+	Name = "Crosshair",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(5, 5),
+	BackgroundColor3 = UI.Colors.Cream,
+	BackgroundTransparency = 0.25,
+	BorderSizePixel = 0,
+	Parent = hudGui,
+})
+UI.Corner(crosshair, 3)
+UI.Stroke(crosshair, Color3.fromRGB(20, 14, 10), 1.5, 0.3)
+
