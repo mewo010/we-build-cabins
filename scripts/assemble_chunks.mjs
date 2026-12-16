@@ -31,7 +31,9 @@ if (missing.length > 0) {
 
 for (const group of groups) {
 	const text = group.chunks.map((chunk) => fs.readFileSync(path.join(root, chunk), "utf8")).join("");
-	fs.writeFileSync(path.join(root, group.target), text);
+	const target = path.join(root, group.target);
+	fs.mkdirSync(path.dirname(target), { recursive: true });
+	fs.writeFileSync(target, text);
 	console.log(`Assembled ${group.target} (${text.split("\n").length - 1} lines, ${Buffer.byteLength(text)} bytes)`);
 }
 fs.rmSync(chunksDir, { recursive: true, force: true });
