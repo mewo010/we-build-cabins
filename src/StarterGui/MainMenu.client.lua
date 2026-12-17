@@ -35,6 +35,7 @@ local function playClick()
 		local sound = Instance.new("Sound")
 		sound.SoundId = id
 		sound.Volume = 0.5 * (player:GetAttribute("WBC_SfxVolume") or 0.8)
+		sound.PlaybackSpeed = (Config.SoundPitch and Config.SoundPitch.Click) or 1
 		sound.Parent = SoundService
 		sound:Play()
 		task.delay(2, function()
@@ -204,8 +205,13 @@ local function popIn(frame)
 	tween:Play()
 end
 
+local mainPanel
+
 local function showMainButtons()
 	menuHolder.Visible = true
+	if mainPanel then
+		mainPanel.Visible = true
+	end
 end
 
 -- Panel builder --------------------------------------------------------------
@@ -366,7 +372,7 @@ UI.Label(settingsPanel, {
 	Name = "SoundHint",
 	Size = UDim2.new(1, -80, 0, 50),
 	Position = UDim2.new(0, 40, 0, 342),
-	Text = "The game ships with silent sound slots. Add your own audio IDs in Config.Sounds to hear music and effects. Your sliders work as soon as sounds are added.",
+	Text = "Sound effects are on. Music is still empty: add your own audio ID to Config.Sounds.Music to hear music. Your sliders control both.",
 	Font = UI.Fonts.Body,
 	TextSize = 14,
 	TextColor3 = UI.Colors.Muted,
@@ -392,7 +398,7 @@ UI.Label(creditsPanel, {
 local closeCredits = addCloseButton(creditsPanel)
 
 -- Main buttons ---------------------------------------------------------------------
-local mainPanel = UI.Panel(menuHolder, {
+mainPanel = UI.Panel(menuHolder, {
 	Name = "MainPanel",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.62, 0),

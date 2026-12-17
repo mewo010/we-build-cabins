@@ -21,29 +21,53 @@ Config.DefaultSettings = {
 	Sensitivity = 1.0,
 }
 
--- All sounds are off by default. Put your own Roblox audio asset IDs here.
--- Example: Swing = "rbxassetid://1234567890". Empty strings are skipped safely.
+-- Sounds use the audio files that ship inside the Roblox client (rbxasset://sounds/...).
+-- They need no upload and no account. Change PlaybackSpeed in SoundPitch to tune each one.
+-- Music stays empty until you add a music asset ID of your own.
 Config.Sounds = {
 	Music = "",
-	Swing = "",
-	Chop = "",
-	TreeFall = "",
-	Pickup = "",
-	Strip = "",
-	Saw = "",
-	Hammer = "",
-	Complete = "",
-	Deliver = "",
-	FishCast = "",
-	FishBite = "",
-	FishCatch = "",
-	Note1 = "",
-	Note2 = "",
-	Note3 = "",
-	Note4 = "",
-	Click = "",
-	Upgrade = "",
-	Rest = "",
+	Swing = "rbxasset://sounds/swordslash.wav",
+	Chop = "rbxasset://sounds/swordlunge.wav",
+	TreeFall = "rbxasset://sounds/action_falling.mp3",
+	Pickup = "rbxasset://sounds/electronicpingshort.wav",
+	Strip = "rbxasset://sounds/unsheath.wav",
+	Saw = "rbxasset://sounds/unsheath.wav",
+	Hammer = "rbxasset://sounds/action_jump_land.mp3",
+	Complete = "rbxasset://sounds/victory.wav",
+	Deliver = "rbxasset://sounds/victory.wav",
+	FishCast = "rbxasset://sounds/impact_water.mp3",
+	FishBite = "rbxasset://sounds/electronicpingshort.wav",
+	FishCatch = "rbxasset://sounds/victory.wav",
+	Note1 = "rbxasset://sounds/electronicpingshort.wav",
+	Note2 = "rbxasset://sounds/electronicpingshort.wav",
+	Note3 = "rbxasset://sounds/electronicpingshort.wav",
+	Note4 = "rbxasset://sounds/electronicpingshort.wav",
+	Click = "rbxasset://sounds/electronicpingshort.wav",
+	Upgrade = "rbxasset://sounds/victory.wav",
+	Rest = "rbxasset://sounds/action_get_up.mp3",
+}
+
+-- Playback speed for each sound slot. 1 is the original file pitch.
+Config.SoundPitch = {
+	Swing = 0.8,
+	Chop = 0.55,
+	TreeFall = 0.6,
+	Pickup = 1.5,
+	Strip = 0.8,
+	Saw = 1.25,
+	Hammer = 1.2,
+	Complete = 1.0,
+	Deliver = 0.9,
+	FishCast = 1.4,
+	FishBite = 2.0,
+	FishCatch = 1.15,
+	Note1 = 0.9,
+	Note2 = 1.1,
+	Note3 = 1.3,
+	Note4 = 1.55,
+	Click = 1.8,
+	Upgrade = 1.25,
+	Rest = 0.7,
 }
 
 -- Tools (hotbar slots 1-4) ----------------------------------------------
@@ -65,7 +89,7 @@ Config.Resting = { CampfireSeconds = 180, SaunaSeconds = 120, CabinSeconds = 200
 Config.Fishing = { CastMin = 2.2, CastMax = 4.8, BiteWindow = 2.8 }
 Config.Machines = { LogStripperInterval = 5.0, AutoMillInterval = 5.5 }
 Config.DayNight = {
-	CycleMinutes = 12,
+	CycleMinutes = 48,
 	StartClockTime = 10.0,
 	RestMorning = 7.0,
 	NightStart = 18.5,

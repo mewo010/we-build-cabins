@@ -115,6 +115,7 @@ local function playSfx(name, volumeScale)
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
 	sound.Volume = math.clamp(volume, 0, 10)
+	sound.PlaybackSpeed = (Config.SoundPitch and Config.SoundPitch[name]) or 1
 	sound.Parent = SoundService
 	sound:Play()
 	task.delay(8, function()
@@ -1053,15 +1054,28 @@ function setModal(name)
 		ordersGui.Enabled = false
 	end
 	if name ~= nil then
+		-- Free the mouse: a zoom distance of 0.5 keeps Roblox in first person and locks the cursor.
+		pcall(function()
+			player.CameraMaxZoomDistance = 13
+			player.CameraMinZoomDistance = 9
+		end)
+		player.CameraMode = Enum.CameraMode.Classic
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		playSfx("Click", 0.5)
+	else
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
 		pcall(function()
 			player.CameraMinZoomDistance = 0.5
 			player.CameraMaxZoomDistance = 0.5
 		end)
-		player.CameraMode = Enum.CameraMode.Classic
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		end
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		playSfx("Click", 0.5)
-	else
-		player.CameraMode = Enum.CameraMode.LockFirstPerson
 	end
 end
 
@@ -1332,19 +1346,43 @@ local VIEW_SKIN = Color3.fromRGB(236, 198, 158)
 local VIEW_METAL = Color3.fromRGB(186, 192, 200)
 local VIEW_GOLD = Color3.fromRGB(238, 186, 72)
 
+local VIEW_CUFF = Color3.fromRGB(232, 222, 196)
+local VIEW_LEATHER = Color3.fromRGB(74, 48, 32)
+local VIEW_EDGE = Color3.fromRGB(236, 242, 250)
+
 local function buildArm(model, x, y, z)
+	-- Forearm with a rolled sleeve, a light cuff and a hand with a thumb.
 	vpart(model, {
 		Name = "Arm",
-		Size = Vector3.new(0.44, 0.44, 1.25),
-		CFrame = CFrame.new(x, y, z + 0.62),
+		Size = Vector3.new(0.42, 0.42, 1.05),
+		CFrame = CFrame.new(x, y, z + 0.52),
 		Color = VIEW_SKIN,
 	})
 	vpart(model, {
 		Name = "Sleeve",
-		Size = Vector3.new(0.5, 0.5, 0.7),
-		CFrame = CFrame.new(x, y - 0.04, z + 1.28),
+		Size = Vector3.new(0.5, 0.5, 0.66),
+		CFrame = CFrame.new(x, y - 0.02, z + 1.14),
 		Color = VIEW_SLEEVE,
 		Material = Enum.Material.Fabric,
+	})
+	vpart(model, {
+		Name = "Cuff",
+		Size = Vector3.new(0.54, 0.54, 0.15),
+		CFrame = CFrame.new(x, y - 0.02, z + 0.82),
+		Color = VIEW_CUFF,
+		Material = Enum.Material.Fabric,
+	})
+	vpart(model, {
+		Name = "Hand",
+		Size = Vector3.new(0.46, 0.42, 0.4),
+		CFrame = CFrame.new(x, y, z - 0.2),
+		Color = VIEW_SKIN,
+	})
+	vpart(model, {
+		Name = "Thumb",
+		Size = Vector3.new(0.16, 0.17, 0.34),
+		CFrame = CFrame.new(x + (x >= 0 and -0.22 or 0.22), y + 0.13, z - 0.2) * CFrame.Angles(math.rad(-18), 0, 0),
+		Color = VIEW_SKIN,
 	})
 end
 
@@ -1373,7 +1411,9 @@ local function buildTool(tool, upgrades)
 		buildArm(model, 0.24, -0.3, 0.62)
 		vpart(model, { Name = "Handle", Size = Vector3.new(0.17, 2.3, 0.17), CFrame = CFrame.new(0, 1.05, 0), Color = VIEW_WOOD })
 		vpart(model, { Name = "Grip", Size = Vector3.new(0.21, 0.55, 0.21), CFrame = CFrame.new(0, 0.22, 0), Color = VIEW_WOOD_DARK })
+		vpart(model, { Name = "GripWrap", Size = Vector3.new(0.23, 0.12, 0.23), CFrame = CFrame.new(0, 0.08, 0), Color = VIEW_LEATHER, Material = Enum.Material.Fabric })
 		vpart(model, { Name = "Head", Size = Vector3.new(0.52, 0.56, 0.96), CFrame = CFrame.new(0, 2.05, -0.12), Color = VIEW_METAL, Material = Enum.Material.Metal })
+		vpart(model, { Name = "HeadFace", Size = Vector3.new(0.56, 0.48, 0.14), CFrame = CFrame.new(0, 2.05, -0.62), Color = VIEW_EDGE, Material = Enum.Material.Metal })
 		vpart(model, { Name = "Claw", Size = Vector3.new(0.46, 0.34, 0.36), CFrame = CFrame.new(0, 1.86, 0.42) * CFrame.Angles(math.rad(24), 0, 0), Color = Color3.fromRGB(144, 150, 160), Material = Enum.Material.Metal })
 		currentSwingX = -72
 		swingDuration = 0.35
@@ -1392,9 +1432,14 @@ local function buildTool(tool, upgrades)
 		buildArm(model, 0.24, -0.3, 0.62)
 		vpart(model, { Name = "Handle", Size = Vector3.new(0.17, 2.5, 0.17), CFrame = CFrame.new(0, 1.15, 0), Color = VIEW_WOOD })
 		vpart(model, { Name = "Grip", Size = Vector3.new(0.21, 0.6, 0.21), CFrame = CFrame.new(0, 0.24, 0), Color = VIEW_WOOD_DARK })
+		vpart(model, { Name = "GripWrapA", Size = Vector3.new(0.23, 0.12, 0.23), CFrame = CFrame.new(0, 0.05, 0), Color = VIEW_LEATHER, Material = Enum.Material.Fabric })
+		vpart(model, { Name = "GripWrapB", Size = Vector3.new(0.23, 0.12, 0.23), CFrame = CFrame.new(0, 0.42, 0), Color = VIEW_LEATHER, Material = Enum.Material.Fabric })
+		vpart(model, { Name = "HeadLash", Size = Vector3.new(0.26, 0.3, 0.26), CFrame = CFrame.new(0, 1.98, 0), Color = VIEW_LEATHER, Material = Enum.Material.Fabric })
 		local headColor = betterAxe and VIEW_GOLD or VIEW_METAL
 		vpart(model, { Name = "AxeHead", Size = Vector3.new(0.22, 0.62, 0.95), CFrame = CFrame.new(0, 2.25, -0.34), Color = headColor, Material = Enum.Material.Metal })
-		vpart(model, { Name = "AxeBlade", Size = Vector3.new(0.24, 0.74, 0.16), CFrame = CFrame.new(0, 2.25, -0.86), Color = betterAxe and Color3.fromRGB(255, 214, 110) or Color3.fromRGB(224, 230, 238), Material = Enum.Material.Metal })
+		vpart(model, { Name = "AxePoll", Size = Vector3.new(0.28, 0.46, 0.26), CFrame = CFrame.new(0, 2.25, 0.26), Color = headColor, Material = Enum.Material.Metal })
+		vpart(model, { Name = "AxeBlade", Size = Vector3.new(0.24, 0.74, 0.16), CFrame = CFrame.new(0, 2.25, -0.86), Color = betterAxe and Color3.fromRGB(255, 214, 110) or Color3.fromRGB(200, 208, 220), Material = Enum.Material.Metal })
+		vpart(model, { Name = "AxeEdge", Size = Vector3.new(0.26, 0.8, 0.07), CFrame = CFrame.new(0, 2.25, -0.96), Color = betterAxe and Color3.fromRGB(255, 236, 168) or VIEW_EDGE, Material = Enum.Material.Metal })
 		currentSwingX = -70
 		swingDuration = 0.36
 	end
@@ -1481,6 +1526,29 @@ end
 
 rebuildViewModel()
 
+-- A soft warm glow that follows the camera, so night is always easy to see.
+local playerGlow = Instance.new("Part")
+playerGlow.Name = "WBC_PlayerGlow"
+playerGlow.Anchored = true
+playerGlow.CanCollide = false
+playerGlow.CanTouch = false
+playerGlow.CanQuery = false
+playerGlow.CastShadow = false
+playerGlow.Transparency = 1
+playerGlow.Size = Vector3.new(0.2, 0.2, 0.2)
+playerGlow.Parent = workspace
+local playerGlowLight = Instance.new("PointLight")
+playerGlowLight.Name = "Glow"
+playerGlowLight.Color = Color3.fromRGB(255, 232, 200)
+playerGlowLight.Brightness = 1.6
+playerGlowLight.Range = 34
+playerGlowLight.Shadows = false
+playerGlowLight.Parent = playerGlow
+
+-- Camera look sway for the first-person hands.
+local lastLookYaw, lastLookPitch = nil, nil
+local swayYaw, swayPitch = 0, 0
+
 -- Tool pose helper.
 local function getToolBase(tool)
 	local hasChainsaw = Config.GetUpgradeLevel(getUpgrades(), "Chainsaw") > 0
@@ -1501,6 +1569,7 @@ local function triggerSwing()
 		return
 	end
 	swingStart = os.clock()
+	playSfx("Swing", 0.55)
 end
 
 local function doPrimaryAction()
@@ -1955,7 +2024,23 @@ RunService.RenderStepped:Connect(function()
 				if humanoid then
 					speed = math.clamp(humanoid.MoveDirection.Magnitude, 0, 1)
 				end
-				local bob = math.sin(now * 9.5) * 0.018 * speed
+				local look = camera.CFrame.LookVector
+				local yaw = math.atan2(-look.X, -look.Z)
+				local pitch = math.asin(math.clamp(look.Y, -1, 1))
+				if lastLookYaw and lastLookPitch then
+					local dYaw = yaw - lastLookYaw
+					if dYaw > math.pi then
+						dYaw -= math.pi * 2
+					elseif dYaw < -math.pi then
+						dYaw += math.pi * 2
+					end
+					local dPitch = pitch - lastLookPitch
+					swayYaw = swayYaw + (math.clamp(dYaw * 1.4, -0.09, 0.09) - swayYaw) * 0.18
+					swayPitch = swayPitch + (math.clamp(dPitch * 1.4, -0.08, 0.08) - swayPitch) * 0.18
+				end
+				lastLookYaw, lastLookPitch = yaw, pitch
+				local bob = math.sin(now * 9.5) * 0.022 * speed + math.sin(now * 1.7) * 0.006
+				local strafe = math.cos(now * 4.75) * 0.014 * speed
 				local basePos, baseRot = getToolBase(selectedTool)
 				local swingCF = CFrame.new()
 				local swingAmount = 0
@@ -1968,9 +2053,10 @@ RunService.RenderStepped:Connect(function()
 						swingCF = CFrame.new(-0.16 * swingAmount, -0.2 * swingAmount, -0.22 * swingAmount) * CFrame.Angles(math.rad(currentSwingX) * swingAmount, math.rad(-12) * swingAmount, math.rad(16) * swingAmount)
 					end
 				end
-				local target = camera.CFrame * CFrame.new(basePos.X, basePos.Y + bob, basePos.Z) * CFrame.Angles(baseRot.X, baseRot.Y, baseRot.Z) * swingCF
+				local swayCF = CFrame.new(strafe - swayYaw * 0.5, bob - swayPitch * 0.45, 0) * CFrame.Angles(-swayPitch * 0.9 + math.sin(now * 4.75) * 0.012 * speed, -swayYaw * 1.1, -swayYaw * 0.8 + math.sin(now * 4.75) * 0.01 * speed)
+				local target = camera.CFrame * CFrame.new(basePos.X, basePos.Y, basePos.Z) * CFrame.Angles(baseRot.X, baseRot.Y, baseRot.Z) * swayCF * swingCF
 				toolModel:PivotTo(target)
-				local cargoTarget = camera.CFrame * CFrame.new(-0.36, -1.04 + bob * 0.6 - 0.03 * swingAmount, -1.62) * CFrame.Angles(math.rad(6), math.rad(22), math.rad(7))
+				local cargoTarget = camera.CFrame * CFrame.new(-0.36, -1.04 + bob * 0.6 - 0.03 * swingAmount, -1.62) * CFrame.Angles(math.rad(6), math.rad(22), math.rad(7)) * CFrame.Angles(-swayPitch * 0.5, -swayYaw * 0.6, 0)
 				cargoModel:PivotTo(cargoTarget)
 			end
 		end
@@ -1978,6 +2064,9 @@ RunService.RenderStepped:Connect(function()
 
 	-- Compass arrow always points to the current objective.
 	local camera = workspace.CurrentCamera
+	if camera and inGame then
+		playerGlow.CFrame = camera.CFrame
+	end
 	if camera and inGame and myState then
 		local look = camera.CFrame.LookVector
 		local camYaw = math.atan2(-look.X, -look.Z)

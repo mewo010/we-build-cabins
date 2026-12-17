@@ -172,43 +172,44 @@ local function buildLighting()
 		end
 	end
 	Lighting.ClockTime = Config.DayNight.StartClockTime
-	Lighting.GeographicLatitude = 45
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = Color3.fromRGB(92, 102, 112)
-	Lighting.OutdoorAmbient = Color3.fromRGB(128, 142, 156)
+	Lighting.GeographicLatitude = 48
+	Lighting.Brightness = 3.2
+	Lighting.Ambient = Color3.fromRGB(104, 112, 122)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 164, 178)
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.45
-	Lighting.EnvironmentSpecularScale = 0.5
-	Lighting.ShadowSoftness = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.7
+	Lighting.EnvironmentSpecularScale = 0.6
+	Lighting.ShadowSoftness = 0.35
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "WBC_Atmosphere"
-	atmosphere.Density = 0.3
-	atmosphere.Offset = 0.15
-	atmosphere.Color = Color3.fromRGB(196, 224, 255)
-	atmosphere.Decay = Color3.fromRGB(104, 142, 196)
-	atmosphere.Glare = 0.15
-	atmosphere.Haze = 1.3
+	atmosphere.Density = 0.26
+	atmosphere.Offset = 0.1
+	atmosphere.Color = Color3.fromRGB(205, 228, 255)
+	atmosphere.Decay = Color3.fromRGB(120, 156, 204)
+	atmosphere.Glare = 0.22
+	atmosphere.Haze = 1.6
 	atmosphere.Parent = Lighting
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "WBC_Bloom"
-	bloom.Intensity = 0.55
-	bloom.Size = 22
-	bloom.Threshold = 1.05
+	bloom.Intensity = 0.38
+	bloom.Size = 20
+	bloom.Threshold = 1.15
 	bloom.Parent = Lighting
 
 	local sunRays = Instance.new("SunRaysEffect")
 	sunRays.Name = "WBC_SunRays"
-	sunRays.Intensity = 0.08
-	sunRays.Spread = 0.65
+	sunRays.Intensity = 0.13
+	sunRays.Spread = 0.75
 	sunRays.Parent = Lighting
 
 	local colorCorrection = Instance.new("ColorCorrectionEffect")
 	colorCorrection.Name = "WBC_ColorCorrection"
-	colorCorrection.Brightness = 0.02
-	colorCorrection.Contrast = 0.06
-	colorCorrection.Saturation = 0.14
+	colorCorrection.Brightness = 0.015
+	colorCorrection.Contrast = 0.09
+	colorCorrection.Saturation = 0.2
+	colorCorrection.TintColor = Color3.fromRGB(255, 248, 236)
 	colorCorrection.Parent = Lighting
 end
 
@@ -255,14 +256,33 @@ local function nearPath(x, z, padding)
 	return d < path.width / 2 + (padding or 0)
 end
 
+local TERRAIN_SIZE = 900
+
 local function buildTerrain()
 	local terrain = workspace.Terrain
 	terrain:Clear()
-	-- A flat bright grass plateau. Top surface is at GROUND_Y.
-	terrain:FillBlock(CFrame.new(0, -5.0, 0), Vector3.new(480, 10.8, 480), Enum.Material.Grass)
+	-- A big grass plateau. Top surface is at GROUND_Y.
+	terrain:FillBlock(CFrame.new(0, -5.0, 0), Vector3.new(TERRAIN_SIZE, 10.8, TERRAIN_SIZE), Enum.Material.Grass)
+
+	-- Soft rolling hills far outside the play area, so the horizon is not flat.
+	-- Each hill is a huge grass ball sunk into the ground; only its cap shows.
+	for i = 0, 13 do
+		local ang = math.rad(i * 26 + 8)
+		local dist = 392 + ((i * 47) % 5) * 9
+		local r = 128 + ((i * 31) % 4) * 8
+		local height = 26 + ((i * 53) % 5) * 6
+		local x = math.cos(ang) * dist
+		local z = math.sin(ang) * dist
+		local centerY = GROUND_Y + height - r
+		terrain:FillBall(Vector3.new(x, centerY, z), r, Enum.Material.Grass)
+		if i % 3 == 0 and height >= 38 then
+			terrain:FillBall(Vector3.new(x, centerY + r - 5, z), r * 0.3, Enum.Material.Snow)
+		end
+	end
+
+	-- Sand shore and a round lake basin.
 	for _, lake in ipairs(Config.Locations.Lake) do
-		-- Carve a round basin, then fill it with water up to WaterLevel.
-		-- (A water ball would make a tall dome above the grass.)
+		terrain:FillCylinder(CFrame.new(lake.x, GROUND_Y - 0.06, lake.z), 0.34, lake.r + 4.5, Enum.Material.Sand)
 		local basinCenterY = GROUND_Y + 0.15
 		terrain:FillBall(Vector3.new(lake.x, basinCenterY, lake.z), lake.r, Enum.Material.Air)
 		local bottom = basinCenterY - lake.r
@@ -272,19 +292,43 @@ local function buildTerrain()
 			terrain:FillCylinder(CFrame.new(lake.x, (waterTop + bottom) / 2, lake.z), height, math.max(0.5, lake.r - 0.6), Enum.Material.Water)
 		end
 	end
+
+	-- Real cloud layer in the sky (added in 2021, safe to skip if a place does not allow it).
+	pcall(function()
+		local clouds = terrain:FindFirstChildOfClass("Clouds")
+		if not clouds then
+			clouds = Instance.new("Clouds")
+			clouds.Parent = terrain
+		end
+		clouds.Cover = 0.62
+		clouds.Density = 0.42
+		clouds.Color = Color3.fromRGB(250, 252, 255)
+	end)
 end
 
 -- Trees --------------------------------------------------------------------
 local TREE_PALETTES = {
-	{ Color3.fromRGB(44, 118, 72), Color3.fromRGB(56, 136, 82), Color3.fromRGB(68, 154, 92) },
-	{ Color3.fromRGB(38, 108, 70), Color3.fromRGB(50, 126, 82), Color3.fromRGB(62, 144, 92) },
-	{ Color3.fromRGB(52, 128, 76), Color3.fromRGB(64, 146, 88), Color3.fromRGB(78, 164, 100) },
+	{ Color3.fromRGB(30, 84, 58), Color3.fromRGB(42, 110, 70), Color3.fromRGB(58, 134, 84), Color3.fromRGB(84, 160, 102) },
+	{ Color3.fromRGB(26, 78, 62), Color3.fromRGB(38, 104, 78), Color3.fromRGB(52, 128, 92), Color3.fromRGB(74, 152, 106) },
+	{ Color3.fromRGB(40, 92, 54), Color3.fromRGB(56, 118, 66), Color3.fromRGB(76, 144, 82), Color3.fromRGB(104, 168, 100) },
+	{ Color3.fromRGB(34, 88, 74), Color3.fromRGB(48, 114, 90), Color3.fromRGB(64, 140, 106), Color3.fromRGB(92, 166, 122) },
+}
+
+-- Rings of round needle clumps, wide at the bottom and narrow at the top.
+local TREE_RINGS = {
+	{ y = 5.2, ring = 2.55, r = 2.3, count = 5 },
+	{ y = 7.25, ring = 2.1, r = 2.05, count = 4 },
+	{ y = 9.15, ring = 1.65, r = 1.85, count = 4 },
+	{ y = 10.95, ring = 1.25, r = 1.6, count = 3 },
+	{ y = 12.55, ring = 0.8, r = 1.35, count = 2 },
+	{ y = 14.0, ring = 0, r = 1.25, count = 1 },
 }
 
 function MapBuilder.CreatePineTree(parent, position, scale, variant)
 	local s = scale or 1
 	local v = variant or 1
 	local palette = TREE_PALETTES[((v - 1) % #TREE_PALETTES) + 1]
+	local rng = Random.new(1000 + v * 97)
 	local model = Instance.new("Model")
 	model.Name = "PineTree"
 	model:SetAttribute("TreeKind", "Pine")
@@ -293,20 +337,52 @@ function MapBuilder.CreatePineTree(parent, position, scale, variant)
 	model:SetAttribute("Scale", s)
 
 	local base = Vector3.new(position.X, GROUND_Y, position.Z)
-	local trunkH = 7.2 * s
-	cylinder(model, "Trunk", trunkH, 1.55 * s, CFrame.new(base + Vector3.new(0, trunkH / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(110, 72, 46), Enum.Material.Wood)
-	local tiers = {
-		{ y = 5.6, h = 3.5, r = 4.9 },
-		{ y = 7.8, h = 3.3, r = 4.0 },
-		{ y = 9.9, h = 3.1, r = 3.1 },
-		{ y = 11.9, h = 2.8, r = 2.2 },
-		{ y = 13.6, h = 2.5, r = 1.35 },
-	}
-	for i, tier in ipairs(tiers) do
-		cylinder(model, "Leaves" .. tostring(i), tier.h * s, tier.r * 2 * s, CFrame.new(base + Vector3.new(0, tier.y * s, 0)) * CFrame.Angles(0, (i * 0.37) + v, math.pi / 2), palette[((i + v) % #palette) + 1], Enum.Material.SmoothPlastic, {
-			CanCollide = false,
-			CastShadow = true,
-		})
+
+	-- Trunk: thick base, thinner top, root flare and bark colour variation.
+	local trunkColor = Color3.fromRGB(96, 64, 44):Lerp(Color3.fromRGB(124, 86, 58), rng:NextNumber(0, 1))
+	cylinder(model, "TrunkBase", 3.6 * s, 1.7 * s, CFrame.new(base + Vector3.new(0, 1.8 * s, 0)) * CFrame.Angles(0, 0, math.pi / 2), trunkColor, Enum.Material.Wood)
+	cylinder(model, "Trunk", 8.8 * s, 1.05 * s, CFrame.new(base + Vector3.new(0, 6.3 * s, 0)) * CFrame.Angles(0, 0, math.pi / 2), trunkColor:Lerp(Color3.fromRGB(140, 98, 66), 0.3), Enum.Material.Wood)
+	for i = 0, 2 do
+		local ang = (i / 3) * math.pi * 2 + v * 0.4
+		local rootCF = CFrame.new(base + Vector3.new(math.cos(ang) * 0.85 * s, 0.35 * s, math.sin(ang) * 0.85 * s)) * CFrame.Angles(0, -ang, math.rad(40)) * CFrame.Angles(0, 0, math.pi / 2)
+		cylinder(model, "Root", 1.9 * s, 0.55 * s, rootCF, trunkColor, Enum.Material.Wood)
+	end
+
+	-- Foliage: soft round needle clumps, each one slightly different in size and shade.
+	for ringIndex, ring in ipairs(TREE_RINGS) do
+		local count = ring.count
+		for i = 1, count do
+			local ang = (i / count) * math.pi * 2 + ringIndex * 0.55 + v
+			local jitter = rng:NextNumber(0.88, 1.12)
+			local px = math.cos(ang) * ring.ring * s * jitter
+			local pz = math.sin(ang) * ring.ring * s * jitter
+			local py = ring.y * s + rng:NextNumber(-0.2, 0.2) * s
+			local size = ring.r * s * rng:NextNumber(0.9, 1.1)
+			local shade = palette[math.clamp(((i + ringIndex + v) % #palette) + 1, 1, #palette)]
+			newPart(model, {
+				Name = "Needles" .. tostring(ringIndex) .. "_" .. tostring(i),
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(size * 2.15, size * 1.55, size * 2.15),
+				CFrame = CFrame.new(base + Vector3.new(px, py, pz)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.3, 0.3)),
+				Color = shade,
+				Material = Enum.Material.LeafyGrass,
+				CanCollide = false,
+				CastShadow = true,
+			})
+			if ringIndex == #TREE_RINGS or (ringIndex == #TREE_RINGS - 1 and (v % 4 == 0)) then
+				-- Light snow dusting on the top of some pines.
+				newPart(model, {
+					Name = "SnowCap",
+					Shape = Enum.PartType.Ball,
+					Size = Vector3.new(size * 1.55, size * 0.7, size * 1.55),
+					CFrame = CFrame.new(base + Vector3.new(px, py + size * 0.62, pz)),
+					Color = C.Snow,
+					Material = Enum.Material.Snow,
+					CanCollide = false,
+					CastShadow = false,
+				})
+			end
+		end
 	end
 
 	model.WorldPivot = CFrame.new(base)
@@ -321,40 +397,39 @@ local function buildForest(world)
 	local rng = Random.new(424242)
 	local placed = {}
 	local attempts = 0
-	while #placed < 66 and attempts < 5000 do
+	while #placed < 150 and attempts < 14000 do
 		attempts += 1
-		local x = rng:NextNumber(-190, 190)
-		local z = rng:NextNumber(-190, 190)
+		local x = rng:NextNumber(-238, 238)
+		local z = rng:NextNumber(-238, 238)
 		local cx, cz = 0, 24
 		local dCenter = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
 		local ok = true
-		if dCenter < 70 or dCenter > 185 then
+		if dCenter < 62 or dCenter > 238 then
 			ok = false
 		end
-		if ok and (inLake(x, z, 9) or inDockArea(x, z, 5) or nearPlot(x, z, 3) or nearPath(x, z, 7)) then
+		if ok and (inLake(x, z, 9) or inDockArea(x, z, 5) or nearPlot(x, z, 4) or nearPath(x, z, 7)) then
 			ok = false
 		end
 		if ok then
 			for _, other in ipairs(placed) do
 				local dx, dz = x - other.x, z - other.z
-				if dx * dx + dz * dz < 10.5 * 10.5 then
+				local minGap = other.d or 10.5
+				if dx * dx + dz * dz < minGap * minGap then
 					ok = false
 					break
 				end
 			end
 		end
 		if ok then
-			local scale = rng:NextNumber(0.9, 1.25)
-			-- Keep the tall forest at the camp edge, medium trees elsewhere.
-			if dCenter < 82 then
-				scale = rng:NextNumber(0.85, 1.05)
-			end
-			local variant = rng:NextInteger(1, 6)
+			local scale = rng:NextNumber(0.85, 1.1)
 			if dCenter > 120 then
-				scale = rng:NextNumber(1.05, 1.3)
+				scale = rng:NextNumber(1.0, 1.4)
+			elseif dCenter > 90 then
+				scale = rng:NextNumber(0.95, 1.2)
 			end
+			local variant = rng:NextInteger(1, 8)
 			MapBuilder.CreatePineTree(trees, Vector3.new(x, GROUND_Y, z), scale, variant)
-			placed[#placed + 1] = { x = x, z = z }
+			placed[#placed + 1] = { x = x, z = z, d = dCenter < 85 and 9.0 or 11.5 }
 		end
 	end
 	return trees
@@ -786,41 +861,127 @@ local function buildDock(world)
 	cylinder(model, "FishingBucket", 0.8, 0.7, CFrame.new(dockX - 0.9, deckTop + 0.4, endZ + 2.8) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(104, 128, 148), Enum.Material.Metal)
 end
 
+-- Path lanterns and wildflowers -------------------------------------------------
+local function buildDecor(world, props)
+	local rng = Random.new(5150)
+	-- Warm lantern posts along the path to the dock.
+	local path = Config.Locations.PathToDock
+	for i = 1, 4 do
+		local t = i / 5
+		local x = path.fromX + (path.toX - path.fromX) * t
+		local z = path.fromZ + (path.toZ - path.fromZ) * t
+		local side = (i % 2 == 0) and 1 or -1
+		x += side * (path.width / 2 + 0.8)
+		if not inLake(x, z, 1) then
+			local post = box(props, "PathLanternPost", Vector3.new(0.36, 6.2, 0.36), CFrame.new(x, GROUND_Y + 3.1, z), C.WoodDark, Enum.Material.Wood)
+			local _ = post
+			box(props, "PathLanternArm", Vector3.new(1.2, 0.2, 0.24), CFrame.new(x - side * 0.5, GROUND_Y + 6.1, z), C.WoodDark, Enum.Material.Wood, { CanCollide = false })
+			local lamp = box(props, "PathLantern", Vector3.new(0.42, 0.55, 0.42), CFrame.new(x - side * 1.05, GROUND_Y + 5.6, z), Color3.fromRGB(255, 208, 120), Enum.Material.Neon, { CanCollide = false, CastShadow = false })
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 186, 104)
+			light.Brightness = 2.0
+			light.Range = 20
+			light.Shadows = false
+			light.Parent = lamp
+		end
+	end
+	-- Small wildflower patches in the open grass near camp.
+	local colors = {
+		Color3.fromRGB(250, 246, 236),
+		Color3.fromRGB(255, 214, 92),
+		Color3.fromRGB(246, 150, 178),
+		Color3.fromRGB(178, 146, 236),
+		Color3.fromRGB(255, 140, 96),
+	}
+	local placed = 0
+	local attempts = 0
+	while placed < 90 and attempts < 900 do
+		attempts += 1
+		local ang = rng:NextNumber(0, math.pi * 2)
+		local dist = rng:NextNumber(30, 190)
+		local x = math.cos(ang) * dist
+		local z = 24 + math.sin(ang) * dist
+		local dCenter = dist
+		if dCenter > 26 and not inLake(x, z, 4) and not inDockArea(x, z, 2) and not nearPlot(x, z, 2) and not nearPath(x, z, 3) then
+			local flowerColor = colors[rng:NextInteger(1, #colors)]
+			local flowerCF = CFrame.new(x, GROUND_Y, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+			newPart(props, {
+				Name = "FlowerStem",
+				Size = Vector3.new(0.1, 0.8, 0.1),
+				CFrame = flowerCF * CFrame.new(0, 0.4, 0),
+				Color = Color3.fromRGB(66, 128, 68),
+				Material = Enum.Material.Grass,
+				CanCollide = false,
+				CastShadow = false,
+			})
+			newPart(props, {
+				Name = "FlowerHead",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(0.55, 0.32, 0.55),
+				CFrame = flowerCF * CFrame.new(0, 0.86, 0),
+				Color = flowerColor,
+				Material = Enum.Material.SmoothPlastic,
+				CanCollide = false,
+				CastShadow = false,
+			})
+			placed += 1
+		end
+	end
+end
+
 -- Mountains and distant cliffs ------------------------------------------------
 local function buildMountains(world)
 	local model = Instance.new("Model")
 	model.Name = "Mountains"
 	model.Parent = world.Props
-	local function peak(x, z, baseW, baseD, height, seed)
-		local rng = Random.new(seed)
-		local layers = 3
-		for layer = 1, layers do
-			local f = (layer - 1) / layers
-			local h = height * (0.48 - f * 0.12)
-			local w = baseW * (1 - f * 0.3)
-			local d = baseD * (1 - f * 0.3)
-			local y = GROUND_Y + height * (f * 0.48) + h / 2 - 1
-			local rockColor = C.Rock:Lerp(C.RockDark, rng:NextNumber(0, 0.6))
-			box(model, "CliffRock", Vector3.new(w, h, d), CFrame.new(x + rng:NextNumber(-2, 2), y, z + rng:NextNumber(-2, 2)) * CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.04, 0.04)), rockColor, Enum.Material.Rock)
-			local snowH = height * (0.17 - f * 0.03)
-			local snowW = w * (0.99 - f * 0.1)
-			local snowD = d * (0.99 - f * 0.1)
-			box(model, "SnowCap", Vector3.new(snowW, snowH, snowD), CFrame.new(x, y + h / 2 + snowH / 2 - 0.4, z) * CFrame.Angles(0, 0, 0), C.Snow, Enum.Material.Snow, { CanCollide = false })
+	local rng = Random.new(9090)
+	local function mountain(x, z, baseW, depth, height, seed)
+		local r = Random.new(seed)
+		-- A big smooth rock dome with a darker shoulder and a bright snow cap.
+		local rockColor = Color3.fromRGB(112, 124, 144):Lerp(Color3.fromRGB(92, 102, 124), r:NextNumber(0, 1))
+		local dome = newPart(model, {
+			Name = "MountainRock",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(baseW, height * 2.15, depth),
+			CFrame = CFrame.new(x, GROUND_Y + height * 0.12, z) * CFrame.Angles(0, r:NextNumber(-0.6, 0.6), r:NextNumber(-0.08, 0.08)),
+			Color = rockColor,
+			Material = Enum.Material.Rock,
+		})
+		newPart(model, {
+			Name = "MountainShoulder",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(baseW * 0.72, height * 1.5, depth * 0.8),
+			CFrame = CFrame.new(x + r:NextNumber(-baseW * 0.18, baseW * 0.18), GROUND_Y + height * 0.42, z + r:NextNumber(-depth * 0.12, depth * 0.12)),
+			Color = rockColor:Lerp(Color3.fromRGB(78, 88, 110), 0.5),
+			Material = Enum.Material.Rock,
+		})
+		newPart(model, {
+			Name = "MountainSnow",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(baseW * 0.5, height * 0.62, depth * 0.52),
+			CFrame = CFrame.new(x, GROUND_Y + height * 0.92, z),
+			Color = C.Snow,
+			Material = Enum.Material.Snow,
+		})
+		do
+			local _ = dome
 		end
 	end
+	-- Peaks sit on a ring far outside the camp, with varied height and width.
 	local peaks = {
-		{ -185, -205, 78, 60, 96 },
-		{ -112, -222, 90, 64, 138 },
-		{ -28, -232, 82, 56, 118 },
-		{ 58, -230, 96, 62, 148 },
-		{ 148, -215, 86, 66, 124 },
-		{ 205, -172, 62, 70, 92 },
-		{ -208, -128, 58, 74, 86 },
-		{ 212, -86, 52, 70, 78 },
-		{ -202, -38, 46, 60, 62 },
+		{ -30, 360, 170, 140, 150 },
+		{ 10, 395, 220, 170, 215 },
+		{ 52, 372, 180, 150, 168 },
+		{ 96, 392, 200, 160, 190 },
+		{ 140, 378, 170, 140, 142 },
+		{ 186, 370, 190, 150, 160 },
+		{ 228, 388, 210, 165, 180 },
+		{ 270, 380, 165, 140, 136 },
+		{ 312, 396, 200, 160, 176 },
 	}
 	for i, p in ipairs(peaks) do
-		peak(p[1], p[2], p[3], p[4], p[5], 500 + i)
+		local ang = math.rad(p[1])
+		mountain(math.cos(ang) * p[2], math.sin(ang) * p[2], p[3], p[4], p[5], 500 + i)
 	end
 end
 
@@ -832,15 +993,36 @@ local function buildRocks(world)
 	local rng = Random.new(31337)
 	local placed = 0
 	local attempts = 0
-	while placed < 26 and attempts < 800 do
+	while placed < 34 and attempts < 900 do
 		attempts += 1
-		local x = rng:NextNumber(-175, 175)
-		local z = rng:NextNumber(-175, 175)
+		local x = rng:NextNumber(-225, 225)
+		local z = rng:NextNumber(-225, 225)
 		local dCenter = math.sqrt((x - 0) ^ 2 + (z - 24) ^ 2)
-		if dCenter > 72 and dCenter < 180 and not inLake(x, z, 5) and not inDockArea(x, z, 3) and not nearPlot(x, z, 2) and not nearPath(x, z, 4) then
-			local size = rng:NextNumber(1.6, 4.4)
-			local h = rng:NextNumber(1.2, 3.0)
-			box(model, "Boulder", Vector3.new(size, h, size * rng:NextNumber(0.7, 1.2)), CFrame.new(x, GROUND_Y + h / 2 - 0.25, z) * CFrame.Angles(rng:NextNumber(-0.15, 0.15), rng:NextNumber(0, math.pi), rng:NextNumber(-0.15, 0.15)), C.Stone:Lerp(C.Rock, rng:NextNumber(0, 1)), Enum.Material.Rock)
+		if dCenter > 66 and dCenter < 232 and not inLake(x, z, 6) and not inDockArea(x, z, 4) and not nearPlot(x, z, 3) and not nearPath(x, z, 5) then
+			local size = rng:NextNumber(1.5, 4.0)
+			local h = rng:NextNumber(1.0, 2.6)
+			local baseColor = C.Stone:Lerp(C.Rock, rng:NextNumber(0, 1))
+			-- One main boulder and a smaller one beside it: smooth round shapes.
+			newPart(model, {
+				Name = "Boulder",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(size * 1.5, h * 1.7, size * rng:NextNumber(1.0, 1.4)),
+				CFrame = CFrame.new(x, GROUND_Y + h * 0.42, z) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, math.pi), rng:NextNumber(-0.2, 0.2)),
+				Color = baseColor,
+				Material = Enum.Material.Rock,
+			})
+			if size > 2.2 then
+				local sx = x + rng:NextNumber(-1.8, 1.8)
+				local sz = z + rng:NextNumber(-1.8, 1.8)
+				newPart(model, {
+					Name = "BoulderSmall",
+					Shape = Enum.PartType.Ball,
+					Size = Vector3.new(size * 0.85, h * 0.95, size * 0.8),
+					CFrame = CFrame.new(sx, GROUND_Y + h * 0.22, sz) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+					Color = baseColor:Lerp(C.StoneDark, 0.35),
+					Material = Enum.Material.Rock,
+				})
+			end
 			placed += 1
 		end
 	end
@@ -1119,12 +1301,13 @@ local function buildBounds(world)
 	local bounds = Instance.new("Folder")
 	bounds.Name = "Bounds"
 	bounds.Parent = world
-	local limit = 208
+	local limit = 250
+	local span = limit * 2 + 4
 	local walls = {
-		{ Vector3.new(2, 140, 440), CFrame.new(-limit, 60, 0) },
-		{ Vector3.new(2, 140, 440), CFrame.new(limit, 60, 0) },
-		{ Vector3.new(440, 140, 2), CFrame.new(0, 60, -limit) },
-		{ Vector3.new(440, 140, 2), CFrame.new(0, 60, limit) },
+		{ Vector3.new(2, 160, span), CFrame.new(-limit, 70, 0) },
+		{ Vector3.new(2, 160, span), CFrame.new(limit, 70, 0) },
+		{ Vector3.new(span, 160, 2), CFrame.new(0, 70, -limit) },
+		{ Vector3.new(span, 160, 2), CFrame.new(0, 70, limit) },
 	}
 	for _, wall in ipairs(walls) do
 		newPart(bounds, {
@@ -1283,6 +1466,7 @@ function MapBuilder.Build()
 	step("Tent", function() buildTent(world) end)
 	step("Sauna", function() buildSauna(world) end)
 	step("Dock", function() buildDock(world) end)
+	step("Decor", function() buildDecor(world, props) end)
 	step("Mountains", function() buildMountains(world) end)
 	step("Rocks", function() buildRocks(world) end)
 	step("Forage", function() buildForage(world) end)

@@ -1461,6 +1461,12 @@ function GameService.Start(world)
 			local hoursPerSecond = 24 / (Config.DayNight.CycleMinutes * 60)
 			local clock = (Lighting.ClockTime + dt * hoursPerSecond) % 24
 			Lighting.ClockTime = clock
+			-- Night is blue and dim, but never black: players can always see the camp.
+			local day = math.clamp(math.sin((clock - 6) / 12 * math.pi), 0, 1)
+			day = day ^ 0.7
+			Lighting.Brightness = 2.1 + 1.3 * day
+			Lighting.Ambient = Color3.fromRGB(112, 124, 146):Lerp(Color3.fromRGB(104, 112, 122), day)
+			Lighting.OutdoorAmbient = Color3.fromRGB(104, 124, 158):Lerp(Color3.fromRGB(150, 164, 178), day)
 		end
 	end)
 
