@@ -57,7 +57,7 @@ for (const file of srcFiles) {
 	ok(!/rbxassetid:\/\//.test(code), `no rbxassetid in ${path.relative(root, file)}`);
 	const builtins = code.match(/rbxasset:\/\/[^"']+/g) || [];
 	for (const asset of builtins) {
-		ok(asset.startsWith("rbxasset://textures/particles/"), `only built-in particle textures are used (${asset} in ${path.relative(root, file)})`);
+		ok(asset.startsWith("rbxasset://textures/particles/") || asset.startsWith("rbxasset://sounds/"), `only built-in particle textures and built-in sounds are used (${asset} in ${path.relative(root, file)})`);
 	}
 }
 
