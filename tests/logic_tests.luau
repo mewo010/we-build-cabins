@@ -28,8 +28,12 @@ for _, tool in ipairs(Config.Tools) do
 end
 for name, id in pairs(Config.Sounds) do
 	eq(type(id), "string", "sound slot is a string: " .. name)
-	eq(id, "", "sound slot ships empty (no unverified asset): " .. name)
+	check(id == "" or string.sub(id, 1, 18) == "rbxasset://sounds/" or string.sub(id, 1, 13) == "rbxassetid://", "sound slot uses a built-in sound or is empty: " .. name)
 end
+check(Config.Sounds.Click ~= "", "click sound is enabled")
+check(Config.Sounds.Chop ~= "", "chop sound is enabled")
+eq(type(Config.SoundPitch), "table", "sound pitch table exists")
+check((Config.SoundPitch.Chop or 1) > 0, "chop pitch is set")
 check(Config.Sounds.Music ~= nil, "music slot exists")
 check(Config.DefaultSettings.MusicVolume > 0, "default music volume set")
 check(Config.DefaultSettings.Sensitivity > 0, "default sensitivity set")
@@ -247,7 +251,7 @@ eq(Config.IsNight(22), true, "22:00 is night")
 eq(Config.IsNight(12), false, "12:00 is day")
 eq(Config.IsNight(3), true, "03:00 is night")
 eq(Config.IsNight(7), false, "07:00 is day")
-check(Config.DayNight.CycleMinutes > 0, "day-night cycle has a duration")
+check(Config.DayNight.CycleMinutes >= 20, "day-night cycle is slow enough to see the day: 20+ minutes")
 check(Config.DayNight.RestMorning == 7.0, "resting wakes at 07:00")
 
 -- Labels ---------------------------------------------------------------------
